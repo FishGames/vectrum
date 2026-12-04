@@ -7,24 +7,28 @@ import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import io.github.fishgames.vectrum.client.EndpointScreen;
+import io.github.fishgames.vectrum.client.OriginScreen;
+import io.github.fishgames.vectrum.client.PipeScreen;
 import io.github.fishgames.vectrum.gui.EndpointMenu;
 import io.github.fishgames.vectrum.net.VectrumNet;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.inventory.Slot;
 
-/** EMI: stacks (items, fluids, gases) can be dragged into the filter slots of the endpoint screen. */
+/** EMI: stacks (items, fluids, gases) can be dragged into the filter slots of the endpoint and pipe screens. */
 @EmiEntrypoint
 public final class VectrumEmiPlugin implements EmiPlugin {
     private static final int HIGHLIGHT = 0x8822BB33;
 
     @Override
     public void register(EmiRegistry registry) {
-        registry.addDragDropHandler(EndpointScreen.class, new FilterSlots());
+        registry.addDragDropHandler(EndpointScreen.class, new FilterSlots<EndpointScreen>());
+        registry.addDragDropHandler(PipeScreen.class, new FilterSlots<PipeScreen>());
     }
 
-    private static final class FilterSlots implements EmiDragDropHandler<EndpointScreen> {
+    private static final class FilterSlots<S extends net.minecraft.client.gui.screens.Screen & OriginScreen>
+            implements EmiDragDropHandler<S> {
         @Override
-        public boolean dropStack(EndpointScreen screen, EmiIngredient dragged, int mouseX, int mouseY) {
+        public boolean dropStack(S screen, EmiIngredient dragged, int mouseX, int mouseY) {
             if (dragged.getEmiStacks().isEmpty() || !overSlot(screen, mouseX, mouseY)) {
                 return false;
             }
@@ -37,10 +41,10 @@ public final class VectrumEmiPlugin implements EmiPlugin {
         }
 
         @Override
-        public void render(EndpointScreen screen, EmiIngredient dragged, GuiGraphics graphics, int mouseX, int mouseY,
+        public void render(S screen, EmiIngredient dragged, GuiGraphics graphics, int mouseX, int mouseY,
                            float delta) {
-            for (Slot slot : screen.getMenu().slots) {
-                if (slot.index < EndpointMenu.GHOSTS && slot.isActive()) {
+            for (Slot slot : screen.containerMenu().slots) {
+                if (screen.filterSlot(slot) && slot.isActive()) {
                     int x = screen.left() + slot.x;
                     int y = screen.top() + slot.y;
                     graphics.fill(x, y, x + 16, y + 16, HIGHLIGHT);
@@ -48,11 +52,11 @@ public final class VectrumEmiPlugin implements EmiPlugin {
             }
         }
 
-        private static boolean overSlot(EndpointScreen screen, int mouseX, int mouseY) {
-            for (Slot slot : screen.getMenu().slots) {
+        private static boolean overSlot(OriginScreen screen, int mouseX, int mouseY) {
+            for (Slot slot : screen.containerMenu().slots) {
                 int x = screen.left() + slot.x;
                 int y = screen.top() + slot.y;
-                if (slot.index < EndpointMenu.GHOSTS && slot.isActive()
+                if (screen.filterSlot(slot) && slot.isActive()
                         && mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
                     return true;
                 }

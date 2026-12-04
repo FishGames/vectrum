@@ -22,7 +22,7 @@ public final class ModBlocks {
     private static final List<Registered<Block>> ALL = new ArrayList<>();
     private static final List<Registered<Block>> CUBES = new ArrayList<>();
 
-    /** Item cable. */
+    /** Item pipe. */
     public static final Registered<Block> ITEM_CABLE = block("item_cable", () -> new CableBlock(TransportType.ITEM,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_LIGHT_BLUE)
@@ -30,7 +30,7 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion()));
 
-    /** Fluid cable. */
+    /** Fluid pipe. */
     public static final Registered<Block> FLUID_CABLE = block("fluid_cable", () -> new CableBlock(TransportType.FLUID,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_BLUE)
@@ -38,7 +38,7 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion()));
 
-    /** Digital cable. */
+    /** Network cable. */
     public static final Registered<Block> DIGITAL_CABLE = block("digital_cable", () -> new DigitalCableBlock(
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_CYAN)
@@ -76,7 +76,7 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion()));
 
-    /** Universal cable. */
+    /** Universal pipe. */
     public static final Registered<Block> UNIVERSAL_CABLE = block("universal_cable", () -> new CableBlock(
             Modules.quantityTypes(),
             BlockBehaviour.Properties.of()
@@ -85,7 +85,7 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion()));
 
-    /** Gas cable; {@code null} unless {@link Modules#gas()}. */
+    /** Gas pipe; {@code null} unless {@link Modules#gas()}. */
     public static final Registered<Block> GAS_CABLE = Modules.gas() ? block("gas_cable", () -> new CableBlock(TransportType.GAS,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_GREEN)
@@ -93,7 +93,7 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion())) : null;
 
-    /** Source cable; {@code null} unless {@link Modules#source()}. */
+    /** Source pipe; {@code null} unless {@link Modules#source()}. */
     public static final Registered<Block> SOURCE_CABLE = Modules.source() ? block("source_cable", () -> new CableBlock(TransportType.SOURCE,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_PURPLE)
@@ -101,7 +101,7 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion())) : null;
 
-    /** Heat cable; {@code null} unless {@link Modules#heat()}. */
+    /** Heat pipe; {@code null} unless {@link Modules#heat()}. */
     public static final Registered<Block> HEAT_CABLE = Modules.heat() ? block("heat_cable", () -> new CableBlock(TransportType.HEAT,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_ORANGE)

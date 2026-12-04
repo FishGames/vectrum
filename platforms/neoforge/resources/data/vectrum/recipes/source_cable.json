@@ -5,14 +5,26 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "G": { "item": "ars_nouveau:source_gem" },
-    "C": { "item": "vectrum:energy_cable" }
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "S": {
+      "item": "ars_nouveau:source_gem"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
   },
   "pattern": [
-    "GCG"
+    "IGI",
+    "SRS",
+    "IGI"
   ],
   "result": {
-    "count": 2,
+    "count": 16,
     "item": "vectrum:source_cable"
   },
   "show_notification": true

@@ -2,12 +2,12 @@
 
 How the project is organised and how to build it. For playing the mod see the `README.md`.
 
-Minecraft 1.20.1 (Java 17) for Fabric, Forge and NeoForge from one shared code base.
+Minecraft 1.20.1 (Java 17) for Fabric and Forge from one shared code base.
 
 ## Layout
 
 The project uses [Stonecutter](https://stonecutter.kikugie.dev) (several Minecraft versions from one source tree)
-together with Architectury Loom (Fabric, Forge and NeoForge in the same build). Each combination of version and
+together with Architectury Loom (Fabric and Forge in the same build). Each combination of version and
 loader is its own Gradle project, e.g. `1.20.1-fabric`.
 
 ```
@@ -30,7 +30,7 @@ src/main/java/.../transfer/             access to storage (items, fluids, energy
 src/main/java/.../item/                 tools (wrench, diagnostic tool)
 src/main/resources/assets/vectrum/      hand-written models and blockstates of the item endpoint, textures
 src/main/java/.../platform/fabric/      Fabric entry point + Fabric datagen entry point + inventory access (Transfer API)
-src/main/java/.../platform/forge/       Forge entry point + inventory access (item handler), also used by NeoForge 1.20.1
+src/main/java/.../platform/forge/       Forge entry point + inventory access (item handler), also prepared for NeoForge (not part of the build until 1.21.1)
 src/main/java/.../platform/forge/mekanism/  Mekanism gas integration (Forge and NeoForge, loaded only with Mekanism)
 platforms/<loader>/resources/           fabric.mod.json / META-INF/mods.toml
 generated/<mc>/                         datagen output (included as a resource folder)
@@ -62,13 +62,13 @@ In IntelliJ it can be switched with the Gradle tasks `Set active project to ...`
 
 | Command | Effect |
 | --- | --- |
-| `./gradlew :1.20.1-fabric:runClient` | Start the client with Fabric (likewise `-forge`, `-neoforge`) |
+| `./gradlew :1.20.1-fabric:runClient` | Start the client with Fabric (likewise `-forge`) |
 | `./gradlew :1.20.1-fabric:runDatagen` | Run datagen through Fabric, writes to `generated/1.20.1/` |
-| `./gradlew :1.20.1-forge:runData` | Run datagen through Forge (or `-neoforge`) |
+| `./gradlew :1.20.1-forge:runData` | Run datagen through Forge |
 | `./gradlew :1.20.1-forge:build` | Build this loader only (jar in `versions/1.20.1-forge/build/libs`) |
 | `./gradlew :1.20.1-forge:test` | Run the automated core tests |
-| `./gradlew :1.20.1-forge:runServer -PwithMekanism` | Forge (or NeoForge) run with the full Mekanism jar added as runtime dependency |
-| `./gradlew :1.20.1-forge:runClient -PwithMekanism -PwithArs` | Forge (or NeoForge) client with Mekanism and Ars Nouveau (with Curios, GeckoLib, MCLib, MixinExtras) as runtime dependencies; both properties can also go into the user-level `gradle.properties` |
+| `./gradlew :1.20.1-forge:runServer -PwithMekanism` | Forge run with the full Mekanism jar added as runtime dependency |
+| `./gradlew :1.20.1-forge:runClient -PwithMekanism -PwithArs` | Forge client with Mekanism and Ars Nouveau (with Curios, GeckoLib, MCLib, MixinExtras) as runtime dependencies; both properties can also go into the user-level `gradle.properties` |
 | `./gradlew buildAll` | Build all loaders and versions |
 
 On Windows use `gradlew.bat` instead of `./gradlew`. On first start Loom downloads Minecraft and the mappings,
@@ -91,7 +91,7 @@ Concept and decisions are in the folder `docs/`.
 `generated/1.20.1/` contains everything the providers in `datagen/` write: lang files (en_us, de_de), blockstates and
 models of all cables, cube blocks and plain items, loot tables, recipes with their advancements, block tags and the item
 tags `vectrum:cables` and `vectrum:upgrades`. Run it with `./gradlew :1.20.1-fabric:runDatagen` (Fabric) or the `data`
-run configuration (Forge/NeoForge) and commit the result. The gas cable exists only with Mekanism, so its recipe and loot
+run configuration (Forge/NeoForge) and commit the result. The gas pipe exists only with Mekanism, so its recipe and loot
 table live in `platforms/forge/resources` and `platforms/neoforge/resources`; its models are generated like the others.
 The providers run unchanged on all three loaders.
 

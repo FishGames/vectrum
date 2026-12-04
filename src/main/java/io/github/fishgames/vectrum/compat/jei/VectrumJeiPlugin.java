@@ -2,6 +2,8 @@ package io.github.fishgames.vectrum.compat.jei;
 
 import io.github.fishgames.vectrum.Vectrum;
 import io.github.fishgames.vectrum.client.EndpointScreen;
+import io.github.fishgames.vectrum.client.OriginScreen;
+import io.github.fishgames.vectrum.client.PipeScreen;
 import io.github.fishgames.vectrum.gui.EndpointMenu;
 import io.github.fishgames.vectrum.net.VectrumNet;
 import mezz.jei.api.IModPlugin;
@@ -41,12 +43,14 @@ public final class VectrumJeiPlugin implements IModPlugin {
 
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
-        registration.addGhostIngredientHandler(EndpointScreen.class, new FilterSlots());
+        registration.addGhostIngredientHandler(EndpointScreen.class, new FilterSlots<EndpointScreen>());
+        registration.addGhostIngredientHandler(PipeScreen.class, new FilterSlots<PipeScreen>());
     }
 
-    private final class FilterSlots implements IGhostIngredientHandler<EndpointScreen> {
+    private final class FilterSlots<S extends net.minecraft.client.gui.screens.Screen & OriginScreen>
+            implements IGhostIngredientHandler<S> {
         @Override
-        public <I> List<Target<I>> getTargetsTyped(EndpointScreen screen, ITypedIngredient<I> ingredient,
+        public <I> List<Target<I>> getTargetsTyped(S screen, ITypedIngredient<I> ingredient,
                                                    boolean doStart) {
             List<Target<I>> targets = new ArrayList<>();
             if (ingredients == null) {
@@ -54,8 +58,8 @@ public final class VectrumJeiPlugin implements IModPlugin {
             }
             IIngredientHelper<I> helper = ingredients.getIngredientHelper(ingredient.getType());
             ResourceLocation id = helper.getResourceLocation(ingredient.getIngredient());
-            for (Slot slot : screen.getMenu().slots) {
-                if (slot.index < EndpointMenu.GHOSTS && slot.isActive()) {
+            for (Slot slot : screen.containerMenu().slots) {
+                if (screen.filterSlot(slot) && slot.isActive()) {
                     Rect2i area = new Rect2i(screen.left() + slot.x, screen.top() + slot.y, 16, 16);
                     targets.add(new Target<>() {
                         @Override

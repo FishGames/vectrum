@@ -14,6 +14,7 @@ import io.github.fishgames.vectrum.core.network.NetworkGraph;
 import io.github.fishgames.vectrum.core.network.NetworkRegistry;
 import io.github.fishgames.vectrum.core.network.NodeInfo;
 import io.github.fishgames.vectrum.core.network.NodeKind;
+import io.github.fishgames.vectrum.core.routing.ChannelRole;
 import io.github.fishgames.vectrum.core.routing.DistributionMode;
 import io.github.fishgames.vectrum.core.routing.PortKey;
 import io.github.fishgames.vectrum.core.routing.PortSettings;
@@ -48,6 +49,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -80,12 +82,20 @@ public final class LevelNetworks extends SavedData {
     private static final String TAG_SETTINGS = "settings";
     private static final String TAG_POINTERS = "pointers";
     private static final String TAG_SIDE = "side";
+    private static final String TAG_CHANNEL = "channel";
+    private static final String TAG_ENABLED = "enabled";
+    private static final String TAG_ROLE = "role";
+    private static final String TAG_ACCESS = "access";
+    private static final String TAG_QUANTITY = "quantity";
+    private static final String TAG_DELAY = "delay";
     private static final String TAG_PRIORITY = "priority";
     private static final String TAG_MODE = "mode";
     private static final String TAG_REDSTONE = "redstone";
     private static final String TAG_NAME = "name";
     private static final String TAG_BLACKLIST = "blacklist";
     private static final String TAG_IDS = "ids";
+    private static final String TAG_FILTER_ID = "id";
+    private static final String TAG_FILTER_BLACK = "black";
     private static final String TAG_VALUE = "value";
     private static final String TAG_UPGRADES = "upgrades";
     private static final String TAG_COUNTS = "counts";
@@ -100,6 +110,16 @@ public final class LevelNetworks extends SavedData {
     /** Lifetime in ticks of an incomplete target list. */
     private static final long INCOMPLETE_LIFETIME = 20;
     private static final int SIDES = 6;
+    private static final int CHANNELS = PortKey.CHANNELS;
+    private static final int PORTS = PortKey.PER_BLOCK;
+
+    /** Which upgrades unlock which settings of a port. */
+    public enum Gating {
+        /** Nothing is locked (universal pipe, wireless port). */
+        FREE,
+        /** Filter, redstone, distribution mode and access side need the smart upgrade (channel cables). */
+        CHANNEL
+    }
 
     private static final Map<ResourceKey<Level>, String> DIMENSION_NAMES = new ConcurrentHashMap<>();
     /** Dimension name for the factory methods of {@link #get}. */
@@ -109,8 +129,8 @@ public final class LevelNetworks extends SavedData {
 
     private String dimension;
     private final NetworkRegistry registry = new NetworkRegistry();
-    /** Chosen roles of the port sides, per block that differs from the default. Key: BlockPos.asLong(). */
-    private final Map<Long, EndpointMode[]> modes = new HashMap<>();
+    /** Roles of the port sides of saves that kept them apart from the settings; moved into the settings on load. */
+    private final Map<Long, EndpointMode[]> legacyModes = new HashMap<>();
 
     /** Coder frequencies (non-zero only). Key: BlockPos.asLong(). */
     private final Map<Long, Integer> frequencies = new HashMap<>();
@@ -206,11 +226,17 @@ public final class LevelNetworks extends SavedData {
         final int[] interval = new int[SIDES];
         /** Item types per transfer, per side. */
         final int[] maxTypes = new int[SIDES];
-        /** Game time from which a side may transfer again; not saved. */
-        final long[] due = new long[SIDES];
-        final PortSettings[] effective = new PortSettings[SIDES];
-        final PortSettings[] free = new PortSettings[SIDES];
-        /** Filters reduced to one transport type, by type id; sides 0 to 5 effective, 6 to 11 free. */
+        /** Game time from which a channel may transfer again, by side and channel; not saved. */
+        final long[] due = new long[PORTS];
+        /** Game time at which goods held back by their transit time are ready, by side and channel; 0 when none. */
+        final long[] retry = new long[PORTS];
+        /** Earliest pending value of {@link #retry}; 0 when none. */
+        long retryAt;
+        /** Game time from which a push channel may receive again, by side and channel; not saved. */
+        final long[] receiveDue = new long[PORTS];
+        /** Settings with the unlocks applied, by {@link Gating} and side and channel. */
+        final PortSettings[][] effective = new PortSettings[Gating.values().length][PORTS];
+        /** Filters reduced to one transport type, by type id, {@link Gating} and side and channel. */
         Map<String, ResourceFilter[]> typed;
 
         SourceInfo(UpgradeTable table, BlockCoord coord) {
@@ -226,8 +252,10 @@ public final class LevelNetworks extends SavedData {
 
     private final Map<String, LayerState> layerStates = new HashMap<>();
     private final Long2ObjectOpenHashMap<SourceInfo> sources = new Long2ObjectOpenHashMap<>();
-    /** Ticks a source block has waited since its last transfer. */
-    private final Long2IntOpenHashMap idleTicks = new Long2IntOpenHashMap();
+    /** Waiting state of the source blocks that have moved nothing for a while. */
+    private final Long2ObjectOpenHashMap<Idle> idle = new Long2ObjectOpenHashMap<>();
+    /** Goods that arrived in a storage and are not yet ready to be taken on: (amount, ready tick) per storage. */
+    private final Long2ObjectOpenHashMap<ArrayDeque<long[]>> arrivals = new Long2ObjectOpenHashMap<>();
     /** Port sides with a storage as last seen by the block, per block that watches them. */
     private final Long2IntOpenHashMap portMasks = new Long2IntOpenHashMap();
     /** Tick of the last state check, per source block. */
@@ -316,31 +344,61 @@ public final class LevelNetworks extends SavedData {
 
     // Port side roles
 
-    /** Chosen role of a block side, or {@code null} when none is chosen. */
-    public EndpointMode storedMode(BlockPos pos, Direction side) {
-        EndpointMode[] stored = modes.get(pos.asLong());
-        return stored == null ? null : stored[side.get3DDataValue()];
+    /**
+     * Role of one channel: {@link EndpointMode#OFF} when it is switched off or not unlocked, otherwise its chosen role
+     * or {@code defaultRole}.
+     */
+    public EndpointMode channelRole(BlockPos pos, Direction side, int channel, EndpointMode defaultRole) {
+        if (channel >= UpgradeEffects.channels(upgrades(pos, side))) {
+            return EndpointMode.OFF;
+        }
+        return roleOf(settings(pos, side, channel), channel, defaultRole);
     }
 
+    private static EndpointMode roleOf(PortSettings stored, int channel, EndpointMode defaultRole) {
+        if (!stored.enabled(channel)) {
+            return EndpointMode.OFF;
+        }
+        return switch (stored.role()) {
+            case PULL -> EndpointMode.SOURCE;
+            case PUSH -> EndpointMode.TARGET;
+            case DEFAULT -> defaultRole;
+        };
+    }
+
+    /**
+     * Role of the side as the block shows it: pull when any channel pulls, otherwise push when any pushes, otherwise
+     * off.
+     */
+    public EndpointMode sideMode(BlockPos pos, Direction side, EndpointMode defaultRole) {
+        BlockCoord coord = coord(pos);
+        int sideIndex = side.get3DDataValue();
+        if (!settings.hasSide(coord, sideIndex)) {
+            return defaultRole;
+        }
+        int count = UpgradeEffects.channels(upgrades(pos, side));
+        boolean push = false;
+        for (int channel = 0; channel < count; channel++) {
+            EndpointMode role = roleOf(settings.get(new PortKey(coord,
+                    io.github.fishgames.vectrum.core.network.Direction.VALUES[sideIndex], channel)), channel,
+                    defaultRole);
+            if (role == EndpointMode.SOURCE) {
+                return EndpointMode.SOURCE;
+            }
+            push |= role == EndpointMode.TARGET;
+        }
+        return push ? EndpointMode.TARGET : EndpointMode.OFF;
+    }
+
+    /** Sets the role of channel 0: off switches it off, pull and push choose the role and switch it on. */
     public void setMode(BlockPos pos, Direction side, EndpointMode mode) {
-        long key = pos.asLong();
-        EndpointMode[] stored = modes.get(key);
-        if (stored == null) {
-            stored = new EndpointMode[Sides.ALL.length];
-            modes.put(key, stored);
-        }
-        stored[side.get3DDataValue()] = mode;
-        if (isUnset(stored)) {
-            modes.remove(key);
-        }
-        changedAt(pos);
-    }
-
-    /** Removes the chosen roles of a block. */
-    public void clearModes(BlockPos pos) {
-        if (modes.remove(pos.asLong()) != null) {
-            changedAt(pos);
-        }
+        PortSettings current = settings(pos, side, 0);
+        PortSettings updated = switch (mode) {
+            case OFF -> current.withEnabled(false, 0);
+            case SOURCE -> current.withEnabled(true, 0).withRole(ChannelRole.PULL);
+            case TARGET -> current.withEnabled(true, 0).withRole(ChannelRole.PUSH);
+        };
+        setSettings(pos, side, 0, updated);
     }
 
     // Coder frequencies
@@ -423,25 +481,47 @@ public final class LevelNetworks extends SavedData {
         return new PortKey(coord(pos), io.github.fishgames.vectrum.core.network.Direction.VALUES[side.get3DDataValue()]);
     }
 
-    /** Priority, distribution mode and filter of this side. */
+    private PortKey key(BlockPos pos, Direction side, int channel) {
+        return new PortKey(coord(pos), io.github.fishgames.vectrum.core.network.Direction.VALUES[side.get3DDataValue()],
+                channel);
+    }
+
+    /** Settings of channel 0 of this side. */
     public PortSettings settings(BlockPos pos, Direction side) {
         return settings.get(key(pos, side));
     }
 
+    /** Settings of one channel of this side. */
+    public PortSettings settings(BlockPos pos, Direction side, int channel) {
+        return settings.get(key(pos, side, channel));
+    }
+
     public void setSettings(BlockPos pos, Direction side, PortSettings value) {
-        if (settings.set(key(pos, side), value)) {
+        setSettings(pos, side, 0, value);
+    }
+
+    public void setSettings(BlockPos pos, Direction side, int channel, PortSettings value) {
+        if (settings.set(key(pos, side, channel), value)) {
             changedAt(pos);
         }
     }
 
-    /** Round-robin pointer of this source side. */
+    /** Round-robin pointer of channel 0 of this source side. */
     public int pointer(BlockPos pos, Direction side) {
         return pointers.get(key(pos, side));
+    }
+
+    public int pointer(BlockPos pos, Direction side, int channel) {
+        return pointers.get(key(pos, side, channel));
     }
 
     /** Stores the pointer; it is written with the next save caused by any other change. */
     public void setPointer(BlockPos pos, Direction side, int value) {
         pointers.set(key(pos, side), value);
+    }
+
+    public void setPointer(BlockPos pos, Direction side, int channel, int value) {
+        pointers.set(key(pos, side, channel), value);
     }
 
     /** Removes settings, round-robin pointers and run-time records of a block. */
@@ -509,9 +589,16 @@ public final class LevelNetworks extends SavedData {
         return info;
     }
 
-    /** Ticks between two transfers of this source side. */
+    /** Ticks between two transfers of this source side, as its upgrades allow. */
     public int interval(BlockPos pos, Direction side) {
         return source(pos).interval[side.get3DDataValue()];
+    }
+
+    /** Ticks between two transfers of a channel: its chosen delay, but not faster than the upgrades allow. */
+    public int interval(BlockPos pos, Direction side, int channel) {
+        int allowed = interval(pos, side);
+        int chosen = settings(pos, side, channel).delay();
+        return Math.max(allowed, chosen);
     }
 
     /** Maximum item types per transfer to one target, for this source side. */
@@ -519,42 +606,91 @@ public final class LevelNetworks extends SavedData {
         return source(pos).maxTypes[side.get3DDataValue()];
     }
 
-    /** Whether the side may transfer at {@code now}; every side may after a change at its block. */
+    /** Whether channel 0 of the side may transfer at {@code now}; every side may after a change at its block. */
     public boolean sideDue(BlockPos pos, Direction side, long now) {
-        return now >= source(pos).due[side.get3DDataValue()];
+        return sideDue(pos, side, 0, now);
     }
 
-    /** Marks the side as transferred at {@code now}: it waits for its own interval. */
+    public boolean sideDue(BlockPos pos, Direction side, int channel, long now) {
+        return now >= source(pos).due[PortKey.index(side.get3DDataValue(), channel)];
+    }
+
+    /** Whether a push channel may receive at {@code now}, given its own delay. */
+    public boolean canReceive(BlockPos pos, Direction side, int channel, long now) {
+        return now >= source(pos).receiveDue[PortKey.index(side.get3DDataValue(), channel)];
+    }
+
+    /** A push channel received at {@code now}: it waits {@code delay} ticks before it receives again. */
+    public void noteReceiveRun(BlockPos pos, Direction side, int channel, long now, int delay) {
+        source(pos).receiveDue[PortKey.index(side.get3DDataValue(), channel)] = now + delay;
+    }
+
+    /** Marks channel 0 of the side as transferred at {@code now}: it waits for its own interval. */
     public void noteSideRun(BlockPos pos, Direction side, long now) {
-        SourceInfo info = source(pos);
-        int index = side.get3DDataValue();
-        info.due[index] = now + info.interval[index];
+        noteSideRun(pos, side, 0, now);
     }
 
-    /** Effective settings: no filter without filter upgrade, priority 0 without priority upgrade. */
+    public void noteSideRun(BlockPos pos, Direction side, int channel, long now) {
+        SourceInfo info = source(pos);
+        int index = PortKey.index(side.get3DDataValue(), channel);
+        long next = now + interval(pos, side, channel);
+        // A channel whose goods were held back by their transit time comes back as soon as they are ready
+        long retry = info.retry[index];
+        if (retry > now && retry < next) {
+            next = retry;
+        }
+        info.retry[index] = 0;
+        info.due[index] = next;
+    }
+
+    /** The goods in the storage of this channel are ready at {@code at}: the channel tries again then. */
+    public void noteRetry(BlockPos pos, Direction side, int channel, long at) {
+        SourceInfo info = source(pos);
+        info.retry[PortKey.index(side.get3DDataValue(), channel)] = at;
+        if (info.retryAt == 0 || at < info.retryAt) {
+            info.retryAt = at;
+        }
+    }
+
+    /** Ticks until a channel of the block should try again because held goods become ready, or 0 when none. */
+    public int takeRetry(BlockPos pos, long now) {
+        SourceInfo info = sources.get(pos.asLong());
+        if (info == null || info.retryAt == 0) {
+            return 0;
+        }
+        long at = info.retryAt;
+        info.retryAt = 0;
+        return at > now ? (int) Math.min(at - now, Integer.MAX_VALUE) : 0;
+    }
+
+    /** Effective settings of channel 0 of a block whose settings need no upgrade (universal pipe, wireless port). */
     public PortSettings effectiveSettings(BlockPos pos, Direction side) {
-        return effectiveSettings(pos, side, false);
+        return effectiveSettings(pos, side, 0, Gating.FREE);
     }
 
-    /** Like {@link #effectiveSettings(BlockPos, Direction)}; {@code free}: filter and priority need no upgrade (wireless blocks). */
-    public PortSettings effectiveSettings(BlockPos pos, Direction side, boolean free) {
+    /** Settings of one channel with the unlocks of {@code gating} applied. */
+    public PortSettings effectiveSettings(BlockPos pos, Direction side, int channel, Gating gating) {
         SourceInfo info = source(pos);
-        PortSettings[] cache = free ? info.free : info.effective;
-        int index = side.get3DDataValue();
+        PortSettings[] cache = info.effective[gating.ordinal()];
+        int index = PortKey.index(side.get3DDataValue(), channel);
         PortSettings result = cache[index];
         if (result == null) {
-            result = computeSettings(info, pos, side, free);
+            result = computeSettings(info, pos, side, channel, gating);
             cache[index] = result;
         }
         return result;
     }
 
     /**
-     * Filter of this side reduced to the entries of {@code type}; {@link ResourceFilter#NONE} when nothing is
+     * Filter of this channel reduced to the entries of {@code type}; {@link ResourceFilter#NONE} when nothing is
      * filtered.
      */
-    public ResourceFilter typedFilter(TransportType type, BlockPos pos, Direction side, boolean free) {
-        ResourceFilter filter = effectiveSettings(pos, side, free).filter();
+    public ResourceFilter typedFilter(TransportType type, BlockPos pos, Direction side) {
+        return typedFilter(type, pos, side, 0, Gating.FREE);
+    }
+
+    public ResourceFilter typedFilter(TransportType type, BlockPos pos, Direction side, int channel, Gating gating) {
+        ResourceFilter filter = effectiveSettings(pos, side, channel, gating).filter();
         if (filter.isEmpty()) {
             return filter;
         }
@@ -562,8 +698,9 @@ public final class LevelNetworks extends SavedData {
         if (info.typed == null) {
             info.typed = new HashMap<>();
         }
-        ResourceFilter[] cache = info.typed.computeIfAbsent(type.id(), id -> new ResourceFilter[2 * SIDES]);
-        int index = side.get3DDataValue() + (free ? SIDES : 0);
+        ResourceFilter[] cache = info.typed.computeIfAbsent(type.id(),
+                id -> new ResourceFilter[Gating.values().length * PORTS]);
+        int index = gating.ordinal() * PORTS + PortKey.index(side.get3DDataValue(), channel);
         ResourceFilter result = cache[index];
         if (result == null) {
             result = Filters.forType(type, filter);
@@ -572,18 +709,19 @@ public final class LevelNetworks extends SavedData {
         return result;
     }
 
-    private PortSettings computeSettings(SourceInfo info, BlockPos pos, Direction side, boolean free) {
-        PortSettings stored = settings(pos, side);
-        if (stored.isDefault() || free) {
+    private PortSettings computeSettings(SourceInfo info, BlockPos pos, Direction side, int channel, Gating gating) {
+        PortSettings stored = settings(pos, side, channel);
+        if (stored.isDefault() || gating == Gating.FREE) {
             return stored;
         }
         PortSettings effective = stored;
         Upgrades own = info.upgrades[side.get3DDataValue()];
-        if (!UpgradeEffects.filterUnlocked(own)) {
-            effective = effective.withFilter(ResourceFilter.NONE);
-        }
-        if (!UpgradeEffects.priorityUnlocked(own)) {
-            effective = effective.withPriority(0);
+        if (gating == Gating.CHANNEL) {
+            if (!UpgradeEffects.smartUnlocked(own)) {
+                effective = effective.withFilter(ResourceFilter.NONE).withRedstone(RedstoneMode.IGNORE)
+                        .withMode(DistributionMode.DEFAULT).withAccess(PortSettings.AUTO_ACCESS).withPriority(0);
+            }
+            return effective;
         }
         return effective;
     }
@@ -591,15 +729,17 @@ public final class LevelNetworks extends SavedData {
     // Source timing
 
     /**
-     * Ticks until the next run of a source block: the regular interval after a transfer and during the first
-     * {@value #IDLE_GRACE_TICKS} ticks without one; after that half the idle time so far, at most the configured
-     * idle maximum.
+     * Records the outcome of a run of a source block. After {@value #IDLE_GRACE_TICKS} ticks without a transfer the
+     * block skips its runs for half the idle time so far, at most the configured idle maximum. The tick of the block
+     * itself keeps its regular interval, so that a wake-up is noticed at the next regular tick.
+     *
+     * @return ticks until the next tick of the block, always {@code interval}
      */
-    public int nextDelay(BlockPos pos, boolean transferred, int interval) {
+    public int nextDelay(BlockPos pos, boolean transferred, int interval, long now) {
         long key = pos.asLong();
         if (transferred) {
-            if (!idleTicks.isEmpty()) {
-                idleTicks.remove(key);
+            if (!idle.isEmpty()) {
+                idle.remove(key);
             }
             return interval;
         }
@@ -607,17 +747,100 @@ public final class LevelNetworks extends SavedData {
         if (max <= interval) {
             return interval;
         }
-        int idle = idleTicks.get(key);
-        int delay = idle < IDLE_GRACE_TICKS ? interval : Math.min(max, Math.max(interval, idle / 2));
-        idleTicks.put(key, Math.min(idle + delay, 1 << 20));
-        return delay;
+        Idle state = idle.get(key);
+        if (state == null) {
+            state = new Idle();
+            idle.put(key, state);
+        }
+        int wait = state.ticks < IDLE_GRACE_TICKS ? interval : Math.min(max, Math.max(interval, state.ticks / 2));
+        state.ticks = Math.min(state.ticks + wait, 1 << 20);
+        state.until = now + wait;
+        state.step = interval;
+        return interval;
+    }
+
+    /** Ticks to wait before the next tick when the source block skips this one, or 0 when it runs. */
+    public int restTicks(BlockPos pos, long now) {
+        if (idle.isEmpty()) {
+            return 0;
+        }
+        Idle state = idle.get(pos.asLong());
+        return state != null && now < state.until ? Math.max(1, state.step) : 0;
     }
 
     /** Ends the waiting phase of an idle source block. */
     public void wakeIdle(BlockPos pos) {
-        if (!idleTicks.isEmpty()) {
-            idleTicks.remove(pos.asLong());
+        if (!idle.isEmpty()) {
+            idle.remove(pos.asLong());
         }
+    }
+
+    /** Ends the waiting phase of the blocks around a storage that received goods. */
+    public void wakeAround(BlockPos storage) {
+        if (idle.isEmpty()) {
+            return;
+        }
+        for (Direction direction : Direction.values()) {
+            idle.remove(storage.relative(direction).asLong());
+        }
+    }
+
+    /** Records goods that arrived in a storage by transport: the next hand-over may take them after {@code hold}. */
+    public void noteArrival(BlockPos storage, long amount, long now, int hold) {
+        long key = storage.asLong();
+        ArrayDeque<long[]> queue = arrivals.get(key);
+        if (queue == null) {
+            queue = new ArrayDeque<>(2);
+            arrivals.put(key, queue);
+        }
+        while (!queue.isEmpty() && queue.peekFirst()[1] <= now) {
+            queue.pollFirst();
+        }
+        long[] last = queue.peekLast();
+        if (last != null && last[1] == now + hold) {
+            last[0] += amount;
+        } else {
+            queue.addLast(new long[]{amount, now + hold});
+        }
+    }
+
+    /** Tick at which the goods that arrived in a storage and are not ready yet become ready; 0 when there are none. */
+    public long nextReady(BlockPos storage, long now) {
+        ArrayDeque<long[]> queue = arrivals.get(storage.asLong());
+        if (queue == null) {
+            return 0;
+        }
+        for (long[] entry : queue) {
+            if (entry[1] > now) {
+                return entry[1];
+            }
+        }
+        return 0;
+    }
+
+    /** Units in the storage that arrived by transport and are not ready yet. */
+    public long inTransit(BlockPos storage, long now) {
+        if (arrivals.isEmpty()) {
+            return 0;
+        }
+        long key = storage.asLong();
+        ArrayDeque<long[]> queue = arrivals.get(key);
+        if (queue == null) {
+            return 0;
+        }
+        long total = 0;
+        for (java.util.Iterator<long[]> it = queue.iterator(); it.hasNext(); ) {
+            long[] entry = it.next();
+            if (entry[1] <= now) {
+                it.remove();
+            } else {
+                total += entry[0];
+            }
+        }
+        if (queue.isEmpty()) {
+            arrivals.remove(key);
+        }
+        return total;
     }
 
     /** Whether the block state is due for a check; starts the next period when it is. */
@@ -657,6 +880,12 @@ public final class LevelNetworks extends SavedData {
     /** Whether the target is currently backed off for this source side. */
     @SuppressWarnings("unchecked")
     public boolean isSleeping(TransportType type, BlockPos source, Direction sourceSide, Target target, long now) {
+        return isSleeping(type, source, sourceSide, 0, target, now);
+    }
+
+    @SuppressWarnings("unchecked")
+    public boolean isSleeping(TransportType type, BlockPos source, Direction sourceSide, int channel, Target target,
+                              long now) {
         LayerState state = layerStates.get(type.id());
         if (state == null || state.sleep.isEmpty()) {
             return false;
@@ -665,7 +894,7 @@ public final class LevelNetworks extends SavedData {
         if (sides == null) {
             return false;
         }
-        Map<Target, Sleep> map = sides[sourceSide.get3DDataValue()];
+        Map<Target, Sleep> map = sides[PortKey.index(sourceSide.get3DDataValue(), channel)];
         if (map == null) {
             return false;
         }
@@ -676,14 +905,20 @@ public final class LevelNetworks extends SavedData {
     /** Records a refusal: the target waits for the configured pause of its refusal count. */
     @SuppressWarnings("unchecked")
     public void noteMiss(TransportType type, BlockPos source, Direction sourceSide, Target target, long now) {
+        noteMiss(type, source, sourceSide, 0, target, now);
+    }
+
+    @SuppressWarnings("unchecked")
+    public void noteMiss(TransportType type, BlockPos source, Direction sourceSide, int channel, Target target,
+                         long now) {
         LayerState state = layer(type.id());
         long key = source.asLong();
         Map<Target, Sleep>[] sides = state.sleep.get(key);
         if (sides == null) {
-            sides = new Map[SIDES];
+            sides = new Map[PORTS];
             state.sleep.put(key, sides);
         }
-        int index = sourceSide.get3DDataValue();
+        int index = PortKey.index(sourceSide.get3DDataValue(), channel);
         Map<Target, Sleep> map = sides[index];
         if (map == null) {
             map = new HashMap<>();
@@ -701,6 +936,11 @@ public final class LevelNetworks extends SavedData {
     /** Records a delivery: clears the back-off of the target. */
     @SuppressWarnings("unchecked")
     public void noteHit(TransportType type, BlockPos source, Direction sourceSide, Target target) {
+        noteHit(type, source, sourceSide, 0, target);
+    }
+
+    @SuppressWarnings("unchecked")
+    public void noteHit(TransportType type, BlockPos source, Direction sourceSide, int channel, Target target) {
         LayerState state = layerStates.get(type.id());
         if (state == null || state.sleep.isEmpty()) {
             return;
@@ -709,7 +949,7 @@ public final class LevelNetworks extends SavedData {
         if (sides == null) {
             return;
         }
-        Map<Target, Sleep> map = sides[sourceSide.get3DDataValue()];
+        Map<Target, Sleep> map = sides[PortKey.index(sourceSide.get3DDataValue(), channel)];
         if (map != null && !map.isEmpty()) {
             map.remove(target);
         }
@@ -733,7 +973,7 @@ public final class LevelNetworks extends SavedData {
     /** Ticks after which a rate counts as zero. */
     private static final long RATE_EXPIRY = 200;
 
-    private Flow flow(TransportType type, BlockPos pos, Direction side, boolean create) {
+    private Flow flow(TransportType type, BlockPos pos, Direction side, int channel, boolean create) {
         LayerState state = create ? layer(type.id()) : layerStates.get(type.id());
         if (state == null) {
             return null;
@@ -744,10 +984,10 @@ public final class LevelNetworks extends SavedData {
             if (!create) {
                 return null;
             }
-            sides = new Flow[SIDES];
+            sides = new Flow[PORTS];
             state.flows.put(key, sides);
         }
-        int index = side.get3DDataValue();
+        int index = PortKey.index(side.get3DDataValue(), channel);
         Flow flow = sides[index];
         if (flow == null && create) {
             flow = new Flow();
@@ -758,7 +998,12 @@ public final class LevelNetworks extends SavedData {
 
     /** Records a transfer attempt of a source side. */
     public void noteTransfer(BlockPos pos, Direction side, TransportType type, long now, long budget, long moved) {
-        Flow flow = flow(type, pos, side, true);
+        noteTransfer(pos, side, 0, type, now, budget, moved);
+    }
+
+    public void noteTransfer(BlockPos pos, Direction side, int channel, TransportType type, long now, long budget,
+                             long moved) {
+        Flow flow = flow(type, pos, side, channel, true);
         if (flow.tick < 0) {
             flow.windowStart = now;
         }
@@ -775,7 +1020,11 @@ public final class LevelNetworks extends SavedData {
 
     /** Last transfer of a source side, or {@code null}. */
     public TransferRecord lastTransfer(BlockPos pos, Direction side, TransportType type) {
-        Flow flow = flow(type, pos, side, false);
+        return lastTransfer(pos, side, 0, type);
+    }
+
+    public TransferRecord lastTransfer(BlockPos pos, Direction side, int channel, TransportType type) {
+        Flow flow = flow(type, pos, side, channel, false);
         if (flow == null || flow.tick < 0) {
             return null;
         }
@@ -784,7 +1033,11 @@ public final class LevelNetworks extends SavedData {
 
     /** Units per second moved by a source side lately. */
     public double rate(BlockPos pos, Direction side, TransportType type, long now) {
-        TransferRecord record = lastTransfer(pos, side, type);
+        return rate(pos, side, 0, type, now);
+    }
+
+    public double rate(BlockPos pos, Direction side, int channel, TransportType type, long now) {
+        TransferRecord record = lastTransfer(pos, side, channel, type);
         if (record == null || now - record.tick() > RATE_EXPIRY) {
             return 0;
         }
@@ -795,12 +1048,16 @@ public final class LevelNetworks extends SavedData {
 
     /** Records that goods arrived at a target side. */
     public void noteReceived(BlockPos pos, Direction side, TransportType type, long now) {
-        flow(type, pos, side, true).received = now;
+        noteReceived(pos, side, 0, type, now);
+    }
+
+    public void noteReceived(BlockPos pos, Direction side, int channel, TransportType type, long now) {
+        flow(type, pos, side, channel, true).received = now;
     }
 
     /** Tick of the last delivery to a target side, or -1. */
     public long lastReceived(BlockPos pos, Direction side, TransportType type) {
-        Flow flow = flow(type, pos, side, false);
+        Flow flow = flow(type, pos, side, 0, false);
         return flow == null ? -1 : flow.received;
     }
 
@@ -812,7 +1069,7 @@ public final class LevelNetworks extends SavedData {
             state.sleep.remove(key);
         }
         sources.remove(key);
-        idleTicks.remove(key);
+        idle.remove(key);
         refreshed.remove(key);
         portMasks.remove(key);
     }
@@ -831,6 +1088,13 @@ public final class LevelNetworks extends SavedData {
     /** Throughput limit of a port side: the manual value of its block, otherwise the base limit times the upgrade factor. */
     public long throughput(TransportType type, BlockPos pos, Direction side) {
         return throughput(type, pos, source(pos).upgrades[side.get3DDataValue()]);
+    }
+
+    /** Throughput limit of a channel: the limit of the side, but not more than the chosen quantity. */
+    public long throughput(TransportType type, BlockPos pos, Direction side, int channel) {
+        long limit = throughput(type, pos, side);
+        long chosen = settings(pos, side, channel).quantity();
+        return chosen > 0 ? Math.min(limit, chosen) : limit;
     }
 
     /** Throughput limit of a device without sides (wireless port) or of the block as such. */
@@ -897,7 +1161,7 @@ public final class LevelNetworks extends SavedData {
         stamp++;
         long key = pos.asLong();
         sources.remove(key);
-        idleTicks.remove(key);
+        idle.remove(key);
         BlockCoord coord = coord(pos);
         for (NetworkGraph graph : registry.graphs()) {
             if (graph.contains(coord)) {
@@ -1181,14 +1445,33 @@ public final class LevelNetworks extends SavedData {
                 continue;
             }
             for (Direction side : Sides.ALL) {
-                if (conduit.connection(state, side) == Connection.TARGET
-                        && (conduit.transportTypes().size() == 1
-                        || hasPort(level, type, pos.relative(side), side.getOpposite()))) {
-                    result.add(Target.of(type, level, pos, side, pos.relative(side), effectiveSettings(pos, side)));
+                Connection connection = conduit.connection(state, side);
+                if (connection != Connection.SOURCE && connection != Connection.TARGET) {
+                    continue;
+                }
+                if (conduit.transportTypes().size() > 1
+                        && !hasPort(level, type, pos.relative(side), side.getOpposite())) {
+                    continue;
+                }
+                EndpointMode defaultRole = conduit.defaultMode(level, pos.relative(side));
+                int channels = UpgradeEffects.channels(upgrades(pos, side));
+                for (int channel = 0; channel < channels; channel++) {
+                    if (channelRole(pos, side, channel, defaultRole) != EndpointMode.TARGET) {
+                        continue;
+                    }
+                    PortSettings effective = effectiveSettings(pos, side, channel, conduit.gating());
+                    result.add(Target.of(type, level, pos, side, channel, accessFace(effective, side),
+                            pos.relative(side), effective));
                 }
             }
         }
         return List.copyOf(result);
+    }
+
+    /** Face of the storage a channel reaches: the chosen one, or the face towards the cable. */
+    public static Direction accessFace(PortSettings settings, Direction side) {
+        return settings.access() == PortSettings.AUTO_ACCESS ? side.getOpposite() : Direction.from3DDataValue(
+                settings.access());
     }
 
     private static boolean hasPort(ServerLevel level, TransportType type, BlockPos neighbour, Direction neighbourSide) {
@@ -1212,18 +1495,25 @@ public final class LevelNetworks extends SavedData {
             if (state.getBlock() instanceof ConduitBlock conduit) {
                 for (Direction side : Sides.ALL) {
                     Connection connection = conduit.connection(state, side);
-                    if (conduit.transportTypes().size() > 1 && connection != Connection.NONE
-                            && connection != Connection.LINK
+                    if (connection != Connection.SOURCE && connection != Connection.TARGET) {
+                        continue;
+                    }
+                    if (conduit.transportTypes().size() > 1
                             && !hasPort(level, type, pos.relative(side), side.getOpposite())) {
                         continue;
                     }
-                    if (TransportType.ENERGY.equals(type) && connection == Connection.TARGET) {
-                        sources++; // a push side also takes energy out of its storage
-                        targets++;
-                    } else if (connection == Connection.SOURCE) {
-                        sources++;
-                    } else if (connection == Connection.TARGET) {
-                        targets++;
+                    EndpointMode defaultRole = conduit.defaultMode(level, pos.relative(side));
+                    int channels = UpgradeEffects.channels(upgrades(pos, side));
+                    for (int channel = 0; channel < channels; channel++) {
+                        EndpointMode role = channelRole(pos, side, channel, defaultRole);
+                        if (TransportType.ENERGY.equals(type) && role == EndpointMode.TARGET) {
+                            sources++; // a push side also takes energy out of its storage
+                            targets++;
+                        } else if (role == EndpointMode.SOURCE) {
+                            sources++;
+                        } else if (role == EndpointMode.TARGET) {
+                            targets++;
+                        }
                     }
                 }
             }
@@ -1268,19 +1558,6 @@ public final class LevelNetworks extends SavedData {
         tag.put(TAG_LAYERS, layers);
         tag.putInt(TAG_ROLE_DEFAULT, 1);
 
-        ListTag ports = new ListTag();
-        for (Map.Entry<Long, EndpointMode[]> entry : modes.entrySet()) {
-            byte[] stored = new byte[entry.getValue().length];
-            for (int i = 0; i < stored.length; i++) {
-                EndpointMode mode = entry.getValue()[i];
-                stored[i] = (byte) (mode == null ? UNSET_MODE : mode.ordinal());
-            }
-            CompoundTag port = new CompoundTag();
-            port.putLong(TAG_POS, entry.getKey());
-            port.putByteArray(TAG_MODES, stored);
-            ports.add(port);
-        }
-        tag.put(TAG_PORTS, ports);
 
         ListTag saved = new ListTag();
         for (Map.Entry<String, ThroughputLimits> entry : limits.entrySet()) {
@@ -1312,6 +1589,14 @@ public final class LevelNetworks extends SavedData {
             CompoundTag item = new CompoundTag();
             item.putLong(TAG_POS, toPos(entry.getKey().pos()).asLong());
             item.putByte(TAG_SIDE, (byte) entry.getKey().side().ordinal());
+            item.putByte(TAG_CHANNEL, (byte) entry.getKey().channel());
+            if (value.enabled() != null) {
+                item.putBoolean(TAG_ENABLED, value.enabled());
+            }
+            item.putString(TAG_ROLE, value.role().id());
+            item.putByte(TAG_ACCESS, (byte) value.access());
+            item.putLong(TAG_QUANTITY, value.quantity());
+            item.putInt(TAG_DELAY, value.delay());
             item.putInt(TAG_PRIORITY, value.priority());
             item.putString(TAG_MODE, value.mode().id());
             item.putString(TAG_REDSTONE, value.redstone().id());
@@ -1319,7 +1604,10 @@ public final class LevelNetworks extends SavedData {
             item.putBoolean(TAG_BLACKLIST, value.filter().blacklist());
             ListTag ids = new ListTag();
             for (String id : value.filter().ids()) {
-                ids.add(StringTag.valueOf(id));
+                CompoundTag entry2 = new CompoundTag();
+                entry2.putString(TAG_FILTER_ID, id);
+                entry2.putBoolean(TAG_FILTER_BLACK, value.filter().isBlacklisted(id));
+                ids.add(entry2);
             }
             item.put(TAG_IDS, ids);
             savedSettings.add(item);
@@ -1331,6 +1619,7 @@ public final class LevelNetworks extends SavedData {
             CompoundTag item = new CompoundTag();
             item.putLong(TAG_POS, toPos(entry.getKey().pos()).asLong());
             item.putByte(TAG_SIDE, (byte) entry.getKey().side().ordinal());
+            item.putByte(TAG_CHANNEL, (byte) entry.getKey().channel());
             item.putInt(TAG_VALUE, entry.getValue());
             savedPointers.add(item);
         }
@@ -1372,6 +1661,20 @@ public final class LevelNetworks extends SavedData {
         return tag;
     }
 
+    /** Moves the roles of older saves into the settings of channel 0 of their sides. */
+    private void adoptLegacyModes() {
+        for (Map.Entry<Long, EndpointMode[]> entry : legacyModes.entrySet()) {
+            BlockPos pos = BlockPos.of(entry.getKey());
+            for (int side = 0; side < entry.getValue().length; side++) {
+                EndpointMode mode = entry.getValue()[side];
+                if (mode != null) {
+                    setMode(pos, Sides.ALL[side], mode);
+                }
+            }
+        }
+        legacyModes.clear();
+    }
+
     /**
      * Saves written before the source became the default role let every side without a chosen role act as a target.
      * To leave such worlds as they were, every side of every endpoint of a quantity layer that has no chosen role
@@ -1388,7 +1691,7 @@ public final class LevelNetworks extends SavedData {
                 if (node.kind() != NodeKind.ENDPOINT) {
                     continue;
                 }
-                EndpointMode[] stored = modes.computeIfAbsent(toPos(node.pos()).asLong(),
+                EndpointMode[] stored = legacyModes.computeIfAbsent(toPos(node.pos()).asLong(),
                         key -> new EndpointMode[Sides.ALL.length]);
                 for (int side = 0; side < stored.length; side++) {
                     if (stored[side] == null) {
@@ -1429,8 +1732,12 @@ public final class LevelNetworks extends SavedData {
         if (side < 0 || side >= io.github.fishgames.vectrum.core.network.Direction.VALUES.length) {
             return null;
         }
+        int channel = item.getByte(TAG_CHANNEL);
+        if (channel < 0 || channel >= PortKey.CHANNELS) {
+            return null;
+        }
         return new PortKey(networks.coord(BlockPos.of(item.getLong(TAG_POS))),
-                io.github.fishgames.vectrum.core.network.Direction.VALUES[side]);
+                io.github.fishgames.vectrum.core.network.Direction.VALUES[side], channel);
     }
 
     /**
@@ -1474,7 +1781,7 @@ public final class LevelNetworks extends SavedData {
                         ? EndpointMode.byOrdinal(stored[side]) : null;
             }
             if (!isUnset(restored)) {
-                networks.modes.put(port.getLong(TAG_POS), restored);
+                networks.legacyModes.put(port.getLong(TAG_POS), restored);
             }
         }
         ListTag savedLimits = tag.getList(TAG_LIMITS, Tag.TAG_COMPOUND);
@@ -1497,16 +1804,21 @@ public final class LevelNetworks extends SavedData {
                 continue;
             }
             DistributionMode mode = DistributionMode.byId(item.getString(TAG_MODE));
-            java.util.Set<String> ids = new java.util.TreeSet<>();
-            ListTag idList = item.getList(TAG_IDS, Tag.TAG_STRING);
+            java.util.Map<String, Boolean> ids = new java.util.LinkedHashMap<>();
+            ListTag idList = item.getList(TAG_IDS, Tag.TAG_COMPOUND);
             for (int n = 0; n < idList.size(); n++) {
-                ids.add(idList.getString(n));
+                CompoundTag listed = idList.getCompound(n);
+                ids.put(listed.getString(TAG_FILTER_ID), listed.getBoolean(TAG_FILTER_BLACK));
             }
             RedstoneMode redstone = RedstoneMode.byId(item.getString(TAG_REDSTONE));
             networks.settings.set(key, new PortSettings(item.getInt(TAG_PRIORITY),
                     mode == null ? DistributionMode.DEFAULT : mode,
                     new ResourceFilter(item.getBoolean(TAG_BLACKLIST), ids),
-                    redstone == null ? RedstoneMode.DEFAULT : redstone, item.getString(TAG_NAME)));
+                    redstone == null ? RedstoneMode.DEFAULT : redstone, item.getString(TAG_NAME),
+                    item.contains(TAG_ENABLED) ? item.getBoolean(TAG_ENABLED) : null,
+                    ChannelRole.byId(item.getString(TAG_ROLE)),
+                    item.contains(TAG_ACCESS) ? item.getByte(TAG_ACCESS) : PortSettings.AUTO_ACCESS,
+                    item.getLong(TAG_QUANTITY), item.getInt(TAG_DELAY)));
         }
         ListTag savedPointers = tag.getList(TAG_POINTERS, Tag.TAG_COMPOUND);
         for (int i = 0; i < savedPointers.size(); i++) {
@@ -1543,11 +1855,19 @@ public final class LevelNetworks extends SavedData {
         if (!tag.contains(TAG_ROLE_DEFAULT)) {
             networks.keepTargetDefault();
         }
+        networks.adoptLegacyModes();
         if (!tag.contains(TAG_LIMITS_MANUAL)) {
             networks.dropLegacyLimits();
         }
         Vectrum.LOGGER.debug("Loaded networks of {}: {} nodes, {} port mode entries",
-                dimension, total, networks.modes.size());
+                dimension, total, networks.settings.size());
         return networks;
+    }
+
+    /** Waiting state of a source block. */
+    private static final class Idle {
+        int ticks;
+        long until;
+        int step = 1;
     }
 }

@@ -3,6 +3,7 @@ package io.github.fishgames.vectrum.net;
 import io.github.fishgames.vectrum.Vectrum;
 import io.github.fishgames.vectrum.core.routing.PortSettings;
 import io.github.fishgames.vectrum.gui.EndpointMenu;
+import io.github.fishgames.vectrum.gui.PipeMenu;
 import io.github.fishgames.vectrum.transfer.ResourceIds;
 import io.github.fishgames.vectrum.core.transport.TransportType;
 import io.github.fishgames.vectrum.world.ProbeLines;
@@ -28,6 +29,7 @@ import java.util.function.Consumer;
  * <ul>
  *   <li>{@link #FILTER_ID} (client to server): filter entry dropped from a recipe viewer.</li>
  *   <li>{@link #PORT_NAME} and {@link #PORT_PRIORITY} (client to server): name and priority typed into the screen.</li>
+ *   <li>{@link #PIPE_VALUE} (client to server): number typed into the pipe screen (field and value).</li>
  *   <li>{@link #PROBE} (client to server): block position and hit point of a tooltip mod look.</li>
  *   <li>{@link #PROBE_REPLY} (server to client): position and info lines.</li>
  * </ul>
@@ -36,6 +38,7 @@ public final class VectrumNet {
     public static final ResourceLocation FILTER_ID = Vectrum.id("filter_id");
     public static final ResourceLocation PORT_NAME = Vectrum.id("port_name");
     public static final ResourceLocation PORT_PRIORITY = Vectrum.id("port_priority");
+    public static final ResourceLocation PIPE_VALUE = Vectrum.id("pipe_value");
     public static final ResourceLocation PROBE = Vectrum.id("probe");
     public static final ResourceLocation PROBE_REPLY = Vectrum.id("probe_reply");
 
@@ -115,6 +118,14 @@ public final class VectrumNet {
         sendToServer(PORT_PRIORITY, payload -> payload.writeInt(value));
     }
 
+    /** Sends a number typed into the open pipe screen. */
+    public static void sendPipeValue(int field, int value) {
+        sendToServer(PIPE_VALUE, payload -> {
+            payload.writeByte(field);
+            payload.writeInt(value);
+        });
+    }
+
     /** Called by the loader on the client thread. */
     public static void receiveOnClient(ResourceLocation id, FriendlyByteBuf payload) {
         clientHandler.accept(id, payload);
@@ -126,8 +137,12 @@ public final class VectrumNet {
     public static void receiveOnServer(ServerPlayer player, ResourceLocation id, FriendlyByteBuf payload) {
         if (FILTER_ID.equals(id)) {
             String entry = payload.readUtf(MAX_ID_LENGTH);
-            if (player.containerMenu instanceof EndpointMenu menu && isFilterId(entry)) {
-                menu.addFilterId(entry);
+            if (isFilterId(entry)) {
+                if (player.containerMenu instanceof EndpointMenu menu) {
+                    menu.addFilterId(entry);
+                } else if (player.containerMenu instanceof PipeMenu menu) {
+                    menu.addFilterId(entry);
+                }
             }
         } else if (PORT_NAME.equals(id)) {
             String name = payload.readUtf(PortSettings.MAX_NAME_LENGTH);
@@ -138,6 +153,12 @@ public final class VectrumNet {
             int value = payload.readInt();
             if (player.containerMenu instanceof EndpointMenu menu) {
                 menu.setPriority(value);
+            }
+        } else if (PIPE_VALUE.equals(id)) {
+            int field = payload.readByte();
+            int value = payload.readInt();
+            if (player.containerMenu instanceof PipeMenu menu) {
+                menu.setValue(field, value);
             }
         } else if (PROBE.equals(id)) {
             BlockPos pos = payload.readBlockPos();

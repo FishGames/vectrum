@@ -24,12 +24,14 @@ public final class UpgradeEffects {
         return VectrumConfig.get().itemTypesPerTransfer(upgrades.count(UpgradeType.TYPES));
     }
 
-    public static boolean filterUnlocked(Upgrades upgrades) {
-        return upgrades.has(UpgradeType.FILTER);
+    /** Whether the smart upgrade (filter, side, redstone, advanced settings) is installed. */
+    public static boolean smartUnlocked(Upgrades upgrades) {
+        return upgrades.has(UpgradeType.SMART);
     }
 
-    public static boolean priorityUnlocked(Upgrades upgrades) {
-        return upgrades.has(UpgradeType.PRIORITY);
+    /** Number of channels: one plus one per channel upgrade. */
+    public static int channels(Upgrades upgrades) {
+        return 1 + upgrades.count(UpgradeType.CHANNEL);
     }
 
     public static boolean dimensionUnlocked(Upgrades upgrades) {

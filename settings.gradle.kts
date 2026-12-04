@@ -25,7 +25,7 @@ stonecutter {
             loaders.forEach { version("$mc-$it", mc) }
 
         // Version/loader combinations
-        match("1.20.1", "fabric", "forge", "neoforge")
+        match("1.20.1", "fabric", "forge")
 
         vcsVersion = "1.20.1-fabric"
     }

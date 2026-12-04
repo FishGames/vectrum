@@ -21,7 +21,7 @@ public class CableBlock extends ConduitBlock {
         super(List.of(type), properties, COMPACT_SELECTION, COLLISION, WIDE_SELECTION);
     }
 
-    /** Universal cable carrying several types: unchanged fixed 10 px model, selection and placement shape. */
+    /** Universal pipe carrying several types: unchanged fixed 10 px model, selection and placement shape. */
     public CableBlock(List<TransportType> types, Properties properties) {
         super(types, properties, WIDE_SELECTION, COLLISION);
     }

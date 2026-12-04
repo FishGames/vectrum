@@ -61,6 +61,15 @@ public final class Vectrum {
         //?}
     }
 
+    /** Id in the vanilla namespace. */
+    public static ResourceLocation vanilla(String path) {
+        //? if >=1.21 {
+        /*return ResourceLocation.withDefaultNamespace(path);
+        *///?} else {
+        return new ResourceLocation(path);
+        //?}
+    }
+
     /** Loader name. */
     public static String platform() {
         //? if fabric {

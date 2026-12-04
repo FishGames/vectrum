@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * Coder: bridge between transport networks and the digital network.
  * <ul>
- *   <li>Full block; connects to transport cables (all quantity types) and digital cables.</li>
+ *   <li>Full block; connects to transport cables (all quantity types) and network cables.</li>
  *   <li>Coders in one digital network with the same frequency share their transport networks.</li>
  *   <li>Wrench: frequency up; wrench + sneak: frequency down (minimum 0, default 0).</li>
  * </ul>

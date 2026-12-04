@@ -56,7 +56,7 @@ class LevelNetworksLimitsTest {
     void oldSaveDropsDerivedLimitsAndKeepsManualOnes() throws Exception {
         LevelNetworks networks = load(legacySave());
 
-        assertEquals(64, networks.throughput(TransportType.ITEM, UPGRADED));
+        assertEquals(16, networks.throughput(TransportType.ITEM, UPGRADED));
         assertEquals(999, networks.throughput(TransportType.ITEM, MANUAL));
         assertEquals(4, networks.throughput(TransportType.ITEM, PLAIN));
 
@@ -71,11 +71,11 @@ class LevelNetworksLimitsTest {
     @Test
     void manualLimitEqualToTheDerivedValueSurvivesANewSave() throws Exception {
         LevelNetworks first = load(legacySave());
-        first.setThroughput(TransportType.ITEM, UPGRADED, 64);
+        first.setThroughput(TransportType.ITEM, UPGRADED, 16);
         CompoundTag saved = first.save(new CompoundTag());
 
         LevelNetworks second = load(saved);
-        assertEquals(64, second.throughput(TransportType.ITEM, UPGRADED));
+        assertEquals(16, second.throughput(TransportType.ITEM, UPGRADED));
         assertEquals(2, second.save(new CompoundTag()).getList("limits", 10).getCompound(0)
                 .getLongArray("pos").length);
     }

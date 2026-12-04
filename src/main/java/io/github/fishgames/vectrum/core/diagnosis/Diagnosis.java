@@ -96,18 +96,23 @@ public final class Diagnosis {
      * </ul>
      */
     public static boolean passNothing(ResourceFilter a, ResourceFilter b) {
-        if (a.isEmpty() || b.isEmpty()) {
+        if (a.isEmpty() || b.isEmpty() || !a.uniform() || !b.uniform()) {
             return false;
         }
-        if (!a.blacklist() && !b.blacklist()) {
+        if (!black(a) && !black(b)) {
             return a.ids().stream().noneMatch(b.ids()::contains);
         }
-        if (!a.blacklist()) {
+        if (!black(a)) {
             return b.ids().containsAll(a.ids());
         }
-        if (!b.blacklist()) {
+        if (!black(b)) {
             return a.ids().containsAll(b.ids());
         }
         return false;
+    }
+
+    /** Kind of the entries of a non-empty filter whose entries all have the same kind. */
+    private static boolean black(ResourceFilter filter) {
+        return filter.isBlacklisted(filter.ids().iterator().next());
     }
 }

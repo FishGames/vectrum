@@ -356,8 +356,8 @@ public final class EndpointMenu extends AbstractContainerMenu {
     /** Whether the upgrade type has a slot on this kind of screen. */
     public boolean hasUpgradeSlot(UpgradeType type) {
         return switch (kind()) {
-            case CABLE, ENERGY_CABLE -> !type.wireless();
-            case WIRELESS -> type.wireless();
+            case CABLE, ENERGY_CABLE -> type.fits(UpgradeType.Kind.LEGACY_CABLE);
+            case WIRELESS -> type.fits(UpgradeType.Kind.WIRELESS);
             default -> false;
         };
     }
@@ -429,10 +429,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
         super.broadcastChanges();
     }
 
-    private boolean free() {
-        return serverKind == EndpointKind.WIRELESS;
-    }
-
     /** Selectable sides of the block. */
     private List<Direction> sides() {
         BlockState state = level.getBlockState(pos);
@@ -460,12 +456,7 @@ public final class EndpointMenu extends AbstractContainerMenu {
         next[FIELD_SIDE] = side.get3DDataValue();
         int flags = 0;
         if (serverKind.hasFilter()) {
-            if (free() || UpgradeEffects.filterUnlocked(upgrades)) {
-                flags |= FLAG_FILTER;
-            }
-            if (free() || UpgradeEffects.priorityUnlocked(upgrades)) {
-                flags |= FLAG_PRIORITY;
-            }
+            flags |= FLAG_FILTER | FLAG_PRIORITY;
         }
         Clipboard clipboard = CLIPBOARDS.get(owner);
         if (clipboard != null && clipboard.kind() == serverKind) {

@@ -5,14 +5,26 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "I": { "item": "minecraft:copper_ingot" },
-    "C": { "item": "vectrum:energy_cable" }
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
   },
   "pattern": [
-    "ICI"
+    "IGI",
+    "CRC",
+    "IGI"
   ],
   "result": {
-    "count": 2,
+    "count": 16,
     "item": "vectrum:heat_cable"
   },
   "show_notification": true

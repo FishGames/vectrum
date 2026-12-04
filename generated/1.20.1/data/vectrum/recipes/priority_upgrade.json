@@ -1,24 +1,24 @@
 {
-  "type": "minecraft:crafting_shaped",
-  "category": "misc",
-  "key": {
-    "M": {
-      "item": "minecraft:copper_ingot"
-    },
-    "R": {
-      "item": "minecraft:redstone"
-    },
-    "X": {
-      "item": "minecraft:gold_ingot"
+  "conditions": [
+    {
+      "type": "forge:false"
     }
-  },
-  "pattern": [
-    "MRM",
-    "RXR",
-    "MRM"
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "vectrum_removed_upgrade"
+      ]
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "minecraft:stone"
+    }
   ],
   "result": {
-    "item": "vectrum:priority_upgrade"
-  },
-  "show_notification": true
+    "item": "minecraft:stone"
+  }
 }

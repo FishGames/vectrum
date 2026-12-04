@@ -43,6 +43,11 @@ public interface Port {
         return true;
     }
 
+    /** Units held in the storage, or {@link Long#MAX_VALUE} when not determinable. */
+    default long storedUnits() {
+        return Long.MAX_VALUE;
+    }
+
     /** Fill level from 0 (empty) to 1 (full); 0 when not determinable. */
     default double fillLevel() {
         return 0;

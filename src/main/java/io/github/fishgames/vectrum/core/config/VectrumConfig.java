@@ -14,9 +14,9 @@ public final class VectrumConfig {
 
     public static final VectrumConfig DEFAULTS = new VectrumConfig(
             4, 1000, 2000, 1000, 1000, 10_000,
-            new long[]{1, 4, 16, 64, 256, 1024, 4096},
-            new int[]{10, 5, 2, 1},
-            new int[]{1, 2, 3, 4, 5},
+            new long[]{1, 2, 4, 8, 16, 48, 144, 432, 2500},
+            new int[]{40, 25, 16, 10, 6, 4, 3, 2, 1},
+            new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9},
             10, 20,
             40, new int[]{20, 40, 80, 100}, 10_000, 2_000, 100);
 

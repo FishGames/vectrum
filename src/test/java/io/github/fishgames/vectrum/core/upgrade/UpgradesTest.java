@@ -19,20 +19,19 @@ class UpgradesTest {
         assertTrue(none.isEmpty());
         assertEquals(0, none.total());
         assertEquals(4, UpgradeEffects.throughput(4, none));
-        assertEquals(10, UpgradeEffects.interval(none));
+        assertEquals(40, UpgradeEffects.interval(none));
         assertEquals(1, UpgradeEffects.maxTypes(none));
-        assertFalse(UpgradeEffects.filterUnlocked(none));
-        assertFalse(UpgradeEffects.priorityUnlocked(none));
+        assertFalse(UpgradeEffects.smartUnlocked(none));
     }
 
     @Test
     void countsAreClampedToTheMaximumOfEachType() {
-        Upgrades u = Upgrades.EMPTY.with(UpgradeType.THROUGHPUT, 99).with(UpgradeType.FILTER, 5).with(UpgradeType.SPEED, -3);
+        Upgrades u = Upgrades.EMPTY.with(UpgradeType.THROUGHPUT, 99).with(UpgradeType.SMART, 5).with(UpgradeType.SPEED, -3);
 
         assertEquals(UpgradeType.THROUGHPUT.maxCount(), u.count(UpgradeType.THROUGHPUT));
-        assertEquals(1, u.count(UpgradeType.FILTER));
+        assertEquals(1, u.count(UpgradeType.SMART));
         assertEquals(0, u.count(UpgradeType.SPEED));
-        assertEquals(0, u.freeSlots(UpgradeType.FILTER));
+        assertEquals(0, u.freeSlots(UpgradeType.SMART));
     }
 
     @Test
@@ -44,11 +43,22 @@ class UpgradesTest {
     }
 
     @Test
-    void throughputMultipliesByFourPerUpgrade() {
-        for (int n = 0; n <= UpgradeType.THROUGHPUT.maxCount(); n++) {
+    void itemThroughputFollowsTheEightSteps() {
+        long[] expected = {4, 8, 16, 32, 64, 192, 576, 1728, 10_000};
+        assertEquals(8, UpgradeType.THROUGHPUT.maxCount());
+        for (int n = 0; n < expected.length; n++) {
             Upgrades u = Upgrades.EMPTY.with(UpgradeType.THROUGHPUT, n);
-            assertEquals(4L * (long) Math.pow(4, n), UpgradeEffects.throughput(4, u));
+            assertEquals(expected[n], UpgradeEffects.throughput(4, u));
         }
+    }
+
+    @Test
+    void maximumsAreEightEightEightOneEight() {
+        assertEquals(8, UpgradeType.THROUGHPUT.maxCount());
+        assertEquals(8, UpgradeType.SPEED.maxCount());
+        assertEquals(8, UpgradeType.TYPES.maxCount());
+        assertEquals(1, UpgradeType.SMART.maxCount());
+        assertEquals(8, UpgradeType.CHANNEL.maxCount());
     }
 
     @Test
@@ -61,20 +71,21 @@ class UpgradesTest {
 
     @Test
     void speedFollowsTheConfiguredTable() {
-        assertEquals(10, UpgradeEffects.interval(Upgrades.EMPTY));
-        assertEquals(5, UpgradeEffects.interval(Upgrades.EMPTY.with(UpgradeType.SPEED, 1)));
-        assertEquals(2, UpgradeEffects.interval(Upgrades.EMPTY.with(UpgradeType.SPEED, 2)));
-        assertEquals(1, UpgradeEffects.interval(Upgrades.EMPTY.with(UpgradeType.SPEED, 3)));
+        int[] expected = {40, 25, 16, 10, 6, 4, 3, 2, 1};
+        for (int n = 0; n < expected.length; n++) {
+            assertEquals(expected[n], UpgradeEffects.interval(Upgrades.EMPTY.with(UpgradeType.SPEED, n)));
+        }
     }
 
     @Test
     void typesAddOnePerUpgrade() {
         assertEquals(5, UpgradeEffects.maxTypes(Upgrades.EMPTY.with(UpgradeType.TYPES, 4)));
+        assertEquals(9, UpgradeEffects.maxTypes(Upgrades.EMPTY.with(UpgradeType.TYPES, 8)));
     }
 
     @Test
     void storedArraysRoundTripAndTolerateGarbage() {
-        Upgrades u = Upgrades.EMPTY.with(UpgradeType.SPEED, 2).with(UpgradeType.PRIORITY, 1);
+        Upgrades u = Upgrades.EMPTY.with(UpgradeType.SPEED, 2).with(UpgradeType.SMART, 1);
 
         assertEquals(u, Upgrades.of(u.toArray()));
         assertEquals(VectrumConfig.MAX_UPGRADE_COUNT, Upgrades.of(new int[]{1000}).count(UpgradeType.THROUGHPUT));
@@ -84,7 +95,7 @@ class UpgradesTest {
     @Test
     void tableKeepsSetsPerSlotAndTakesThemBack() {
         UpgradeTable table = new UpgradeTable();
-        Upgrades filter = Upgrades.EMPTY.with(UpgradeType.FILTER, 1);
+        Upgrades filter = Upgrades.EMPTY.with(UpgradeType.SMART, 1);
         Upgrades speed = Upgrades.EMPTY.with(UpgradeType.SPEED, 2);
 
         assertFalse(table.set(A, 0, Upgrades.EMPTY));
@@ -97,7 +108,7 @@ class UpgradesTest {
         assertTrue(table.get(A, 1).isEmpty());
 
         int[] taken = table.take(A);
-        assertEquals(1, taken[UpgradeType.FILTER.ordinal()]);
+        assertEquals(1, taken[UpgradeType.SMART.ordinal()]);
         assertEquals(2, taken[UpgradeType.SPEED.ordinal()]);
         assertEquals(0, table.size());
         assertTrue(table.get(A, 0).isEmpty());
@@ -142,9 +153,9 @@ class UpgradesTest {
 
     @Test
     void storedCountsWithoutTheNewestTypeStillLoad() {
-        Upgrades old = Upgrades.of(new int[]{1, 2, 3, 1, 1});
+        Upgrades old = Upgrades.of(new int[]{1, 2, 3});
 
-        assertEquals(1, old.count(UpgradeType.PRIORITY));
+        assertEquals(3, old.count(UpgradeType.TYPES));
         assertFalse(old.has(UpgradeType.DIMENSION));
     }
 }

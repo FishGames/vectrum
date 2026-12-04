@@ -82,6 +82,15 @@ final class FabricItemPort implements ItemPort {
     }
 
     @Override
+    public long storedUnits() {
+        long stored = 0;
+        for (StorageView<ItemVariant> view : storage) {
+            stored += view.getAmount();
+        }
+        return stored;
+    }
+
+    @Override
     public double fillLevel() {
         long stored = 0;
         long capacity = 0;

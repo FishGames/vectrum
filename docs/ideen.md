@@ -6,7 +6,7 @@ Einträge dürfen frei sortiert, ergänzt und umgeschrieben werden. Was umgesetz
 
 ## Aussehen und Texturen
 
-- Item-Kabel: weitere Teile der Textur (Rückseite der Anschlussplatte, gedrehte Darstellung) Schritt für Schritt nach Vorgabe.
+- Item-Pipe: weitere Teile der Textur (Rückseite der Anschlussplatte, gedrehte Darstellung) Schritt für Schritt nach Vorgabe.
 - Die anderen Kabel haben noch Platzhalter-Texturen.
 
 ## Netzwerk und Transport
@@ -15,6 +15,10 @@ Einträge dürfen frei sortiert, ergänzt und umgeschrieben werden. Was umgesetz
 - Weiterleiten über mehrere Coder und mehrere Wireless-Ports („Relaying“), bisher bewusst nur ein Sprung.
 - Vollständig ereignisgesteuertes Register für volle Ziele statt Back-off mit Wartezeit.
 - Eigener Block-Zweck für den Item-Endpoint (und ggf. neuer Name).
+- „Turbo“ für ein einzelnes Kabel: entfernt oder verkürzt die Leerlauf-Wartezeit (E98) dieser Quelle, sodass sie auch nach
+  langer Pause im normalen Takt weiterläuft. Offen: Schalter am Kabel (Schraubenschlüssel/Befehl) oder eigenes Upgrade;
+  ganz aus oder nur eine kürzere Obergrenze; ob es das Zeitbudget (E100) und die Zeitscheibe (E107) weiterhin einhalten
+  soll (Vorschlag: ja, nur das Warten entfällt). Kostet pro Turbo-Kabel dauerhaft eine Prüfung je Intervall, auch ohne Ware.
 
 ## Bedienung und Anzeige
 

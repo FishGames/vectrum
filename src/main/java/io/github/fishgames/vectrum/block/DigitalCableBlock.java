@@ -4,7 +4,7 @@ import io.github.fishgames.vectrum.core.transport.TransportType;
 
 import java.util.List;
 
-/** Digital cable: links coders in the digital layer; no ports, limit, upgrades or tick. */
+/** Network cable: links coders in the digital layer; no ports, limit, upgrades or tick. */
 public class DigitalCableBlock extends ConduitBlock {
     public DigitalCableBlock(Properties properties) {
         super(List.of(TransportType.DIGITAL), properties,

@@ -2,18 +2,23 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "A": {
-      "item": "minecraft:amethyst_shard"
+    "G": {
+      "item": "minecraft:glass_pane"
     },
     "Q": {
       "item": "minecraft:quartz"
+    },
+    "R": {
+      "item": "minecraft:redstone"
     }
   },
   "pattern": [
-    "QAQ"
+    "QQQ",
+    "GRG",
+    "QQQ"
   ],
   "result": {
-    "count": 4,
+    "count": 16,
     "item": "vectrum:digital_cable"
   },
   "show_notification": true

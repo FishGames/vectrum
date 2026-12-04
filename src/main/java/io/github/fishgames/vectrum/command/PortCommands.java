@@ -28,6 +28,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Arrays;
@@ -112,6 +113,11 @@ final class PortCommands {
         return action.run(LevelNetworks.get(level), pos, side);
     }
 
+    /** The upgrade that unlocks a setting in the block: only the filter of a channel cable needs one (smart). */
+    private static UpgradeType required(Block block, boolean filter) {
+        return filter && block instanceof ConduitBlock conduit && conduit.channels() ? UpgradeType.SMART : null;
+    }
+
     private static Component sideName(Direction side) {
         return Component.translatable("direction.vectrum." + side.getName());
     }
@@ -132,9 +138,9 @@ final class PortCommands {
                     pos.toShortString(), sideName(side), settings.priority(),
                     Component.translatable("distribution.vectrum." + settings.mode().id()),
                     describeFilter(settings.filter())), false);
-            boolean free = context.getSource().getLevel().getBlockState(pos).getBlock() instanceof WirelessBlock;
-            if (!free && (!networks.upgrades(pos, side).has(UpgradeType.PRIORITY) && settings.priority() != 0
-                    || !networks.upgrades(pos, side).has(UpgradeType.FILTER) && !settings.filter().isEmpty())) {
+            Block block = context.getSource().getLevel().getBlockState(pos).getBlock();
+            UpgradeType filter = required(block, true);
+            if (filter != null && !networks.upgrades(pos, side).has(filter) && !settings.filter().isEmpty()) {
                 context.getSource().sendSuccess(() -> Component.translatable("command.vectrum.port.inactive"), false);
             }
             return settings.priority();
@@ -143,12 +149,13 @@ final class PortCommands {
 
     private static int update(CommandContext<CommandSourceStack> context, UnaryOperator<PortSettings> change,
                               String messageKey, java.util.function.Function<PortSettings, Object> argument,
-                              UpgradeType required) throws CommandSyntaxException {
+                              boolean needsFilter) throws CommandSyntaxException {
         return withPort(context, (networks, pos, side) -> {
-            if (required != null && !networks.upgrades(pos, side).has(required)
-                    && !(context.getSource().getLevel().getBlockState(pos).getBlock() instanceof WirelessBlock)) {
+            Block block = context.getSource().getLevel().getBlockState(pos).getBlock();
+            UpgradeType needed = required(block, needsFilter);
+            if (needed != null && !networks.upgrades(pos, side).has(needed) && !(block instanceof WirelessBlock)) {
                 context.getSource().sendFailure(Component.translatable("command.vectrum.port.locked",
-                        pos.toShortString(), Component.translatable(ModItems.upgrade(required).getDescriptionId())));
+                        pos.toShortString(), Component.translatable(ModItems.upgrade(needed).getDescriptionId())));
                 return 0;
             }
             PortSettings updated = change.apply(networks.settings(pos, side));
@@ -162,7 +169,7 @@ final class PortCommands {
     private static int setPriority(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int value = IntegerArgumentType.getInteger(context, "value");
         return update(context, settings -> settings.withPriority(value), "command.vectrum.port.priority",
-                settings -> settings.priority(), UpgradeType.PRIORITY);
+                settings -> settings.priority(), false);
     }
 
     private static int setMode(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -173,7 +180,7 @@ final class PortCommands {
             return 0;
         }
         return update(context, settings -> settings.withMode(mode), "command.vectrum.port.mode",
-                settings -> Component.translatable("distribution.vectrum." + settings.mode().id()), null);
+                settings -> Component.translatable("distribution.vectrum." + settings.mode().id()), false);
     }
 
     private static int editFilter(CommandContext<CommandSourceStack> context, boolean add)
@@ -187,18 +194,18 @@ final class PortCommands {
         String key = id.toString();
         return update(context,
                 settings -> settings.withFilter(add ? settings.filter().with(key) : settings.filter().without(key)),
-                "command.vectrum.port.filter", settings -> describeFilter(settings.filter()), UpgradeType.FILTER);
+                "command.vectrum.port.filter", settings -> describeFilter(settings.filter()), true);
     }
 
     private static int clearFilter(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         return update(context, settings -> settings.withFilter(settings.filter().cleared()),
-                "command.vectrum.port.filter", settings -> describeFilter(settings.filter()), UpgradeType.FILTER);
+                "command.vectrum.port.filter", settings -> describeFilter(settings.filter()), true);
     }
 
     private static int setFilterType(CommandContext<CommandSourceStack> context, boolean blacklist)
             throws CommandSyntaxException {
         return update(context, settings -> settings.withFilter(settings.filter().withBlacklist(blacklist)),
-                "command.vectrum.port.filter", settings -> describeFilter(settings.filter()), UpgradeType.FILTER);
+                "command.vectrum.port.filter", settings -> describeFilter(settings.filter()), true);
     }
 
     /** Sets the role of a side (pull, push, off). */

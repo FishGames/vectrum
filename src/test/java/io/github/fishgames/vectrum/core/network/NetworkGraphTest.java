@@ -360,7 +360,7 @@ class NetworkGraphTest {
         NetworkGraph items = registry.graph(TransportType.ITEM.id());
         NetworkGraph fluids = registry.graph(TransportType.FLUID.id());
 
-        // universal cable: same positions in both layers, plus an item-only cable
+        // universal pipe: same positions in both layers, plus an item-only cable
         for (int x = 0; x < 3; x++) {
             items.add(at(x, 0, 0), NodeKind.CABLE, ALL);
             fluids.add(at(x, 0, 0), NodeKind.CABLE, ALL);

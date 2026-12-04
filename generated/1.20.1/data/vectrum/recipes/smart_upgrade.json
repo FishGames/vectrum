@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "vectrum:upgrade_base"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "M": {
+      "item": "minecraft:paper"
+    }
+  },
+  "pattern": [
+    "GMG",
+    "MBM",
+    "GMG"
+  ],
+  "result": {
+    "item": "vectrum:smart_upgrade"
+  },
+  "show_notification": true
+}

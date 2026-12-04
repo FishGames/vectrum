@@ -11,7 +11,7 @@ import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Saves from before input became the default role keep their roles; later saves are not migrated again. */
+/** Saves from before input became the default role keep their roles (now stored in channel 0); later saves are not migrated again. */
 class LevelNetworksRoleDefaultTest {
     private static CompoundTag layer(String id, long[] pos, byte[] data) {
         CompoundTag l = new CompoundTag();
@@ -44,18 +44,18 @@ class LevelNetworksRoleDefaultTest {
 
         LevelNetworks n = load(tag);
         for (Direction d : Direction.values()) {
-            assertEquals(EndpointMode.TARGET, n.storedMode(ep, d));
-            assertNull(n.storedMode(cable, d));
-            assertNull(n.storedMode(red, d));
+            assertEquals(EndpointMode.TARGET, n.sideMode(ep, d, null));
+            assertNull(n.sideMode(cable, d, null));
+            assertNull(n.sideMode(red, d, null));
         }
-        assertEquals(EndpointMode.SOURCE, n.storedMode(chosen, Direction.NORTH));
-        assertEquals(EndpointMode.TARGET, n.storedMode(chosen, Direction.UP));
+        assertEquals(EndpointMode.SOURCE, n.sideMode(chosen, Direction.NORTH, null));
+        assertEquals(EndpointMode.TARGET, n.sideMode(chosen, Direction.UP, null));
 
         CompoundTag saved = n.save(new CompoundTag());
         assertTrue(saved.contains("roleDefault"));
         // New endpoint placed afterwards, then reload: no second migration
         LevelNetworks again = load(saved);
-        assertEquals(EndpointMode.TARGET, again.storedMode(ep, Direction.UP));
+        assertEquals(EndpointMode.TARGET, again.sideMode(ep, Direction.UP, null));
         BlockPos fresh = new BlockPos(9, 9, 9);
         ListTag l2 = saved.getList("layers", 10);
         CompoundTag item = l2.getCompound(0);
@@ -68,13 +68,13 @@ class LevelNetworksRoleDefaultTest {
         item.putLongArray("pos", np);
         item.putByteArray("data", nd);
         LevelNetworks third = load(saved);
-        assertNull(third.storedMode(fresh, Direction.UP));
-        assertEquals(EndpointMode.TARGET, third.storedMode(ep, Direction.UP));
+        assertNull(third.sideMode(fresh, Direction.UP, null));
+        assertEquals(EndpointMode.TARGET, third.sideMode(ep, Direction.UP, null));
     }
 
     @Test
     void emptySaveLoads() throws Exception {
         LevelNetworks n = load(new CompoundTag());
-        assertNull(n.storedMode(new BlockPos(0, 0, 0), Direction.UP));
+        assertNull(n.sideMode(new BlockPos(0, 0, 0), Direction.UP, null));
     }
 }

@@ -85,8 +85,8 @@ class ConfigFileTest {
 
         assertEquals(4, result.config().baseAmount("vectrum:item"));
         assertEquals(1000, result.config().baseAmount("vectrum:fluid"));
-        assertEquals(6, result.config().maxThroughputUpgrades());
-        assertEquals(3, result.config().maxSpeedUpgrades());
+        assertEquals(8, result.config().maxThroughputUpgrades());
+        assertEquals(8, result.config().maxSpeedUpgrades());
         assertEquals(6, result.warnings().size(), result.warnings().toString());
     }
 
@@ -120,5 +120,28 @@ class ConfigFileTest {
 
         assertEquals(16, second.config().baseAmount("vectrum:item"));
         assertEquals("[amount]\nitem = 16\n", Files.readString(file));
+    }
+
+    @Test
+    void formerDefaultTablesAreReplacedByTheCurrentOnes(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve(ConfigFile.FILE_NAME);
+        Files.writeString(file, "[upgrades]\nthroughput = [1, 4, 16, 64, 256, 1024, 4096]\nspeed = [10, 5, 2, 1]\n"
+                + "item_types = [1, 2, 3, 4, 5]\n");
+
+        ConfigFile.Result result = ConfigFile.load(dir);
+
+        assertEquals(8, result.config().maxThroughputUpgrades());
+        assertEquals(8, result.config().maxSpeedUpgrades());
+        assertEquals(8, result.config().maxTypeUpgrades());
+        assertTrue(Files.readString(file).contains("speed = [40, 25, 16, 10, 6, 4, 3, 2, 1]"));
+    }
+
+    @Test
+    void tablesOfTheUserAreKept(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve(ConfigFile.FILE_NAME);
+        Files.writeString(file, "[upgrades]\nspeed = [10, 5]\n");
+
+        assertEquals(1, ConfigFile.load(dir).config().maxSpeedUpgrades());
+        assertEquals("[upgrades]\nspeed = [10, 5]\n", Files.readString(file));
     }
 }

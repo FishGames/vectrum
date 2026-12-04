@@ -2,13 +2,17 @@ package io.github.fishgames.vectrum.logistics;
 
 import io.github.fishgames.vectrum.block.ConduitBlock;
 import io.github.fishgames.vectrum.block.Connection;
+import io.github.fishgames.vectrum.block.EndpointMode;
 import io.github.fishgames.vectrum.core.config.VectrumConfig;
 import io.github.fishgames.vectrum.core.network.Network;
 import io.github.fishgames.vectrum.core.routing.DistributionMode;
+import io.github.fishgames.vectrum.core.routing.PortKey;
+import io.github.fishgames.vectrum.core.routing.PortSettings;
 import io.github.fishgames.vectrum.core.routing.RedstoneMode;
 import io.github.fishgames.vectrum.core.routing.ResourceFilter;
 import io.github.fishgames.vectrum.core.routing.Router;
 import io.github.fishgames.vectrum.core.transport.TransportType;
+import io.github.fishgames.vectrum.core.upgrade.UpgradeEffects;
 import io.github.fishgames.vectrum.transfer.Port;
 import io.github.fishgames.vectrum.transfer.Ports;
 import io.github.fishgames.vectrum.transfer.RunLimit;
@@ -20,6 +24,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -57,56 +62,72 @@ public final class Transport {
             return 0;
         }
         RunLimit.start(VectrumConfig.get().runBudgetMicros());
-        // Sides that are due now; each side waits for its own interval after a run
+        // Channels that are due now; each channel waits for its own interval after a run
         long now = level.getGameTime();
-        int due = 0;
-        for (Direction side : Sides.ALL) {
-            Connection connection = block.connection(state, side);
-            if ((connection == Connection.SOURCE || connection == Connection.TARGET)
-                    && networks.sideDue(pos, side, now)) {
-                due |= 1 << side.get3DDataValue();
-            }
-        }
-        if (due == 0) {
-            return 0;
-        }
-        // Redstone control: a side with a mode other than ignore only runs while the signal allows it
+        boolean energy = block.transportTypes().contains(TransportType.ENERGY);
+        LevelNetworks.Gating gating = block.gating();
+        long pull = 0;
+        long push = 0;
         Boolean powered = null;
         for (Direction side : Sides.ALL) {
-            int bit = 1 << side.get3DDataValue();
-            if ((due & bit) == 0) {
+            Connection connection = block.connection(state, side);
+            if (connection != Connection.SOURCE && connection != Connection.TARGET) {
                 continue;
             }
-            RedstoneMode redstone = networks.effectiveSettings(pos, side).redstone();
-            if (redstone == RedstoneMode.IGNORE) {
-                continue;
-            }
-            if (powered == null) {
-                powered = level.hasNeighborSignal(pos);
-            }
-            if (!redstone.allows(powered)) {
-                due &= ~bit;
+            EndpointMode defaultRole = block.defaultMode(level, pos.relative(side));
+            int channels = UpgradeEffects.channels(networks.upgrades(pos, side));
+            for (int channel = 0; channel < channels; channel++) {
+                EndpointMode role = networks.channelRole(pos, side, channel, defaultRole);
+                boolean pulls = role == EndpointMode.SOURCE;
+                // a push channel also takes energy out of its storage
+                boolean pushesEnergy = energy && role == EndpointMode.TARGET;
+                if (!pulls && !pushesEnergy || !networks.sideDue(pos, side, channel, now)) {
+                    continue;
+                }
+                // Redstone control: a channel with a mode other than ignore only runs while the signal allows it
+                RedstoneMode redstone = networks.effectiveSettings(pos, side, channel, gating).redstone();
+                if (redstone != RedstoneMode.IGNORE) {
+                    if (powered == null) {
+                        powered = level.hasNeighborSignal(pos);
+                    }
+                    if (!redstone.allows(powered)) {
+                        continue;
+                    }
+                }
+                long bit = 1L << PortKey.index(side.get3DDataValue(), channel);
+                if (pulls) {
+                    pull |= bit;
+                } else {
+                    push |= bit;
+                }
             }
         }
+        long due = pull | push;
         if (due == 0) {
             return 0;
         }
         long moved = 0;
         for (TransportType type : block.transportTypes()) {
             if (type.behavior() == TransportType.Behavior.QUANTITY) {
-                moved += run(level, networks, type, pos, state, block, due);
+                moved += run(level, networks, type, pos, block, gating,
+                        TransportType.ENERGY.equals(type) ? due : pull);
             }
         }
         for (Direction side : Sides.ALL) {
-            if ((due & (1 << side.get3DDataValue())) != 0) {
-                networks.noteSideRun(pos, side, now);
+            for (int channel = 0; channel < PortKey.CHANNELS; channel++) {
+                if ((due & (1L << PortKey.index(side.get3DDataValue(), channel))) != 0) {
+                    networks.noteSideRun(pos, side, channel, now);
+                }
             }
         }
         return moved;
     }
 
     private static long run(ServerLevel level, LevelNetworks networks, TransportType type, BlockPos pos,
-                            BlockState state, ConduitBlock block, int due) {
+                            ConduitBlock block, LevelNetworks.Gating gating, long mask) {
+        if (mask == 0) {
+            return 0;
+        }
         Network network = networks.networkAt(type, pos);
         if (network == null) {
             return 0;
@@ -118,38 +139,33 @@ public final class Transport {
 
         Map<Target, Port> destinations = null;
         long moved = 0;
+        sides:
         for (Direction side : Sides.ALL) {
-            Connection connection = block.connection(state, side);
-            // a push side also takes energy out of its storage
-            if (connection != Connection.SOURCE
-                    && !(connection == Connection.TARGET && TransportType.ENERGY.equals(type))) {
-                continue;
-            }
-            if (RunLimit.expired()) {
-                break;
-            }
-            // Every port side has its own interval and throughput (its upgrades)
-            if ((due & (1 << side.get3DDataValue())) == 0) {
-                continue;
-            }
-            long budget = networks.throughput(type, pos, side);
-            if (budget <= 0) {
-                continue;
-            }
             BlockPos sourcePos = pos.relative(side);
-            if (!level.hasChunkAt(sourcePos)) {
-                continue;
+            for (int channel = 0; channel < PortKey.CHANNELS; channel++) {
+                // Every channel has its own interval, quantity and settings
+                if ((mask & (1L << PortKey.index(side.get3DDataValue(), channel))) == 0) {
+                    continue;
+                }
+                if (RunLimit.expired()) {
+                    break sides;
+                }
+                long budget = networks.throughput(type, pos, side, channel);
+                if (budget <= 0 || !level.hasChunkAt(sourcePos)) {
+                    continue;
+                }
+                PortSettings settings = networks.effectiveSettings(pos, side, channel, gating);
+                Port source = Ports.find(type, level, sourcePos, LevelNetworks.accessFace(settings, side));
+                if (source == null) {
+                    continue;
+                }
+                if (destinations == null) {
+                    destinations = new IdentityHashMap<>();
+                }
+                moved += distribute(level, networks, type, pos, side, channel, source, sourcePos, groups, budget,
+                        destinations, settings.mode(), networks.typedFilter(type, pos, side, channel, gating),
+                        networks.maxTypes(pos, side));
             }
-            Port source = Ports.find(type, level, sourcePos, side.getOpposite());
-            if (source == null) {
-                continue;
-            }
-            if (destinations == null) {
-                destinations = new IdentityHashMap<>();
-            }
-            moved += distribute(level, networks, type, pos, side, source, sourcePos, groups, budget, destinations,
-                    networks.effectiveSettings(pos, side).mode(), networks.typedFilter(type, pos, side, false),
-                    networks.maxTypes(pos, side));
         }
         return moved;
     }
@@ -169,20 +185,36 @@ public final class Transport {
      * @return units moved
      */
     static long distribute(ServerLevel level, LevelNetworks networks, TransportType type, BlockPos pos,
-                           Direction side, Port source, BlockPos sourcePos, List<List<Target>> groups,
+                           Direction side, int channel, Port source, BlockPos sourcePos, List<List<Target>> groups,
                            long budget, Map<Target, Port> destinations, DistributionMode mode,
                            ResourceFilter sourceFilter, int maxTypes) {
         long now = level.getGameTime();
         Predicate<String> giveFilter = sourceFilter.isEmpty() ? Port.ALL : sourceFilter::matches;
         if (!source.canGive(giveFilter)) {
-            networks.noteTransfer(pos, side, type, now, budget, 0);
+            networks.noteTransfer(pos, side, channel, type, now, budget, 0);
             return 0;
         }
+        // Items another hand-over put into this storage a moment ago stay there until their transit time has passed
+        if (TransportType.ITEM.equals(type)) {
+            long inTransit = LevelNetworks.get(level).inTransit(sourcePos, now);
+            if (inTransit > 0) {
+                long available = source.storedUnits() - inTransit;
+                if (available <= 0) {
+                    networks.noteTransfer(pos, side, channel, type, now, budget, 0);
+                    long ready = LevelNetworks.get(level).nextReady(sourcePos, now);
+                    if (ready > now) {
+                        networks.noteRetry(pos, side, channel, ready);
+                    }
+                    return 0;
+                }
+                budget = Math.min(budget, available);
+            }
+        }
 
-        Round round = new Round(level, networks, type, pos, side, source, sourcePos, sourceFilter, giveFilter,
+        Round round = new Round(level, networks, type, pos, side, channel, source, sourcePos, sourceFilter, giveFilter,
                 maxTypes, now, destinations);
         long moved = Router.distributeGroups(budget, groups, round, mode, round, round);
-        networks.noteTransfer(pos, side, type, now, budget, moved);
+        networks.noteTransfer(pos, side, channel, type, now, budget, moved);
         return moved;
     }
 
@@ -193,29 +225,36 @@ public final class Transport {
         private final TransportType type;
         private final BlockPos pos;
         private final Direction side;
+        private final int channel;
         private final Port source;
         private final BlockPos sourcePos;
         private final ResourceFilter sourceFilter;
         private final Predicate<String> giveFilter;
         private final int maxTypes;
         private final long now;
+        /** Ticks the goods of this round stay in their target before another hand-over may take them. */
+        private final int hold;
         private final Map<Target, Port> destinations;
+        /** Amount each target with its own quantity received in this round. */
+        private Map<Target, Long> received;
         private boolean stopped;
 
         Round(ServerLevel level, LevelNetworks networks, TransportType type, BlockPos pos, Direction side,
-              Port source, BlockPos sourcePos, ResourceFilter sourceFilter, Predicate<String> giveFilter,
+              int channel, Port source, BlockPos sourcePos, ResourceFilter sourceFilter, Predicate<String> giveFilter,
               int maxTypes, long now, Map<Target, Port> destinations) {
             this.level = level;
             this.networks = networks;
             this.type = type;
             this.pos = pos;
             this.side = side;
+            this.channel = channel;
             this.source = source;
             this.sourcePos = sourcePos;
             this.sourceFilter = sourceFilter;
             this.giveFilter = giveFilter;
             this.maxTypes = maxTypes;
             this.now = now;
+            this.hold = Math.max(1, networks.interval(pos, side, channel));
             this.destinations = destinations;
         }
 
@@ -237,8 +276,21 @@ public final class Transport {
                     && !target.settings().redstone().allows(targetLevel.hasNeighborSignal(target.endpoint()))) {
                 return 0;
             }
-            if (networks.isSleeping(type, pos, side, target, now)) {
+            if (networks.isSleeping(type, pos, side, channel, target, now)) {
                 return 0;
+            }
+            // A push channel may limit what it takes per transfer and how often
+            PortSettings own = target.settings();
+            LevelNetworks targetNetworks = LevelNetworks.get(targetLevel);
+            if (own.delay() > 0 && !targetNetworks.canReceive(target.endpoint(), target.side(), target.channel(), now)) {
+                return 0;
+            }
+            if (own.quantity() > 0) {
+                long taken = received == null ? 0 : received.getOrDefault(target, 0L);
+                max = Math.min(max, own.quantity() - taken);
+                if (max <= 0) {
+                    return 0;
+                }
             }
             Port destination = destination(target);
             if (destination == null) {
@@ -261,22 +313,35 @@ public final class Transport {
                 return 0;
             }
             if (moved > 0) {
-                networks.noteHit(type, pos, side, target);
-                LevelNetworks.get(targetLevel).noteReceived(target.endpoint(), target.side(), type, now);
+                if (own.quantity() > 0) {
+                    if (received == null) {
+                        received = new HashMap<>();
+                    }
+                    received.merge(target, moved, Long::sum);
+                }
+                if (own.delay() > 0) {
+                    targetNetworks.noteReceiveRun(target.endpoint(), target.side(), target.channel(), now, own.delay());
+                }
+                if (TransportType.ITEM.equals(type)) {
+                    targetNetworks.noteArrival(target.inventory(), moved, now, hold);
+                    targetNetworks.wakeAround(target.inventory());
+                }
+                networks.noteHit(type, pos, side, channel, target);
+                LevelNetworks.get(targetLevel).noteReceived(target.endpoint(), target.side(), target.channel(), type, now);
             } else {
-                networks.noteMiss(type, pos, side, target, now);
+                networks.noteMiss(type, pos, side, channel, target, now);
             }
             return moved;
         }
 
         @Override
         public int get() {
-            return networks.pointer(pos, side);
+            return networks.pointer(pos, side, channel);
         }
 
         @Override
         public void set(int value) {
-            networks.setPointer(pos, side, value);
+            networks.setPointer(pos, side, channel, value);
         }
 
         @Override
@@ -289,7 +354,7 @@ public final class Transport {
             Port port = destinations.get(target);
             if (port == null && !destinations.containsKey(target)) {
                 port = target.level().hasChunkAt(target.inventory())
-                        ? Ports.find(type, target.level(), target.inventory(), target.side().getOpposite())
+                        ? Ports.find(type, target.level(), target.inventory(), target.access())
                         : null;
                 destinations.put(target, port);
             }

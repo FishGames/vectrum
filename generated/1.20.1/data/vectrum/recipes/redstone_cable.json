@@ -2,18 +2,20 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "G": {
+      "item": "minecraft:glass_pane"
     },
     "R": {
       "item": "minecraft:redstone"
     }
   },
   "pattern": [
-    "RIR"
+    "RRR",
+    "GGG",
+    "RRR"
   ],
   "result": {
-    "count": 6,
+    "count": 16,
     "item": "vectrum:redstone_cable"
   },
   "show_notification": true

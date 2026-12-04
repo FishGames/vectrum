@@ -5,14 +5,26 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "C": { "item": "vectrum:fluid_cable" },
-    "I": { "item": "minecraft:iron_ingot" }
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "O": {
+      "item": "mekanism:ingot_osmium"
+    },
+    "A": {
+      "item": "mekanism:alloy_infused"
+    }
   },
   "pattern": [
-    "ICI"
+    "IGI",
+    "OAO",
+    "IGI"
   ],
   "result": {
-    "count": 2,
+    "count": 16,
     "item": "vectrum:gas_cable"
   },
   "show_notification": true

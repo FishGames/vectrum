@@ -14,14 +14,14 @@ public final class RoundRobinPointers {
 
     public int get(PortKey key) {
         int[] sides = byBlock.get(key.pos());
-        return sides == null ? 0 : sides[key.side().ordinal()];
+        return sides == null ? 0 : sides[key.index()];
     }
 
     public void set(PortKey key, int value) {
         int[] sides = byBlock.get(key.pos());
         if (value == 0) {
             if (sides != null) {
-                sides[key.side().ordinal()] = 0;
+                sides[key.index()] = 0;
                 if (isEmpty(sides)) {
                     byBlock.remove(key.pos());
                 }
@@ -29,10 +29,10 @@ public final class RoundRobinPointers {
             return;
         }
         if (sides == null) {
-            sides = new int[Direction.VALUES.length];
+            sides = new int[PortKey.PER_BLOCK];
             byBlock.put(key.pos(), sides);
         }
-        sides[key.side().ordinal()] = value;
+        sides[key.index()] = value;
     }
 
     /** Removes the pointers of all sides of the block at {@code pos}. */
@@ -45,7 +45,7 @@ public final class RoundRobinPointers {
         for (Map.Entry<BlockCoord, int[]> block : byBlock.entrySet()) {
             for (int side = 0; side < block.getValue().length; side++) {
                 if (block.getValue()[side] != 0) {
-                    result.put(new PortKey(block.getKey(), Direction.VALUES[side]), block.getValue()[side]);
+                    result.put(new PortKey(block.getKey(), Direction.VALUES[side / PortKey.CHANNELS], side % PortKey.CHANNELS), block.getValue()[side]);
                 }
             }
         }

@@ -2,20 +2,25 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "M": {
-      "item": "minecraft:iron_ingot"
+    "B": {
+      "item": "vectrum:upgrade_base"
     },
-    "R": {
-      "item": "minecraft:redstone"
+    "G": {
+      "item": "minecraft:glass_pane"
     },
-    "X": {
-      "item": "minecraft:hopper"
-    }
+    "M": [
+      {
+        "item": "minecraft:chest"
+      },
+      {
+        "item": "minecraft:barrel"
+      }
+    ]
   },
   "pattern": [
-    "MRM",
-    "RXR",
-    "MRM"
+    "GMG",
+    "MBM",
+    "GMG"
   ],
   "result": {
     "item": "vectrum:throughput_upgrade"

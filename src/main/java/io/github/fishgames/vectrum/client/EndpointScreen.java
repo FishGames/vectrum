@@ -40,7 +40,7 @@ import java.util.Locale;
  *   <li>The panel is drawn without a texture.</li>
  * </ul>
  */
-public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> {
+public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> implements OriginScreen {
     private static final int WIDTH = 320;
     private static final int HEIGHT = 224;
     private static final int BUTTON_HEIGHT = 14;
@@ -104,13 +104,25 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
     }
 
     /** Left edge of the panel on the screen. */
+    @Override
     public int left() {
         return leftPos;
     }
 
     /** Top edge of the panel on the screen. */
+    @Override
     public int top() {
         return topPos;
+    }
+
+    @Override
+    public boolean filterSlot(net.minecraft.world.inventory.Slot slot) {
+        return slot.index < EndpointMenu.GHOSTS;
+    }
+
+    @Override
+    public net.minecraft.world.inventory.AbstractContainerMenu containerMenu() {
+        return menu;
     }
 
     @Override
@@ -446,12 +458,8 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
                 Component.translatable("gui.vectrum.frequency", menu.frequency()));
     }
 
-    /** Label and input field of the priority; a hint instead while the priority upgrade is missing. */
+    /** Label and input field of the priority. */
     private void priorityRow(int y) {
-        if (!menu.priorityUnlocked()) {
-            text(Component.translatable("gui.vectrum.priority_locked"), LEFT, y + 2, LEFT_WIDTH, MUTED);
-            return;
-        }
         text(Component.translatable("gui.vectrum.priority_label"), LEFT, y + 2, 56, TEXT);
         if (!priorityBox.isFocused()) {
             String shown = Integer.toString(menu.priority());
@@ -465,9 +473,6 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
     }
 
     private void filterRow(int y) {
-        if (!menu.filterUnlocked()) {
-            return;
-        }
         text(Component.translatable("gui.vectrum.filter"), LEFT, y + 3, 38, TEXT);
         Component type = Component.translatable(menu.blacklist() ? "gui.vectrum.blacklist" : "gui.vectrum.whitelist");
         if (menu.filterSize() > EndpointMenu.GHOSTS) {

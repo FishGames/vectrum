@@ -35,7 +35,7 @@ import java.util.List;
  *   <li>{@code ... add <type> [<count>]} / {@code remove <type> [<count>]}</li>
  *   <li>{@code ... clear}</li>
  * </ul>
- * Types: throughput, speed, types, filter, priority, dimension (wireless port only).
+ * Types: throughput, speed, types, smart, channel, dimension; which of them fit depends on the block.
  */
 final class UpgradeCommands {
     private UpgradeCommands() {
@@ -75,7 +75,7 @@ final class UpgradeCommands {
 
     private interface Action {
         /** {@code side}: the port side of a cable; {@code null} for a wireless port. */
-        int run(LevelNetworks networks, List<TransportType> types, boolean wireless, BlockPos pos, Direction side);
+        int run(LevelNetworks networks, List<TransportType> types, UpgradeType.Kind kind, BlockPos pos, Direction side);
     }
 
     private static int withBlock(CommandContext<CommandSourceStack> context, Action action)
@@ -85,7 +85,7 @@ final class UpgradeCommands {
         ServerLevel level = source.getLevel();
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() instanceof WirelessBlock) {
-            return action.run(LevelNetworks.get(level), WirelessBlock.TYPES, true, pos, null);
+            return action.run(LevelNetworks.get(level), WirelessBlock.TYPES, UpgradeType.Kind.WIRELESS, pos, null);
         }
         if (!(state.getBlock() instanceof NetworkBlock block)) {
             source.sendFailure(Component.translatable("command.vectrum.not_a_network_block", pos.toShortString()));
@@ -100,7 +100,9 @@ final class UpgradeCommands {
             source.sendFailure(Component.translatable("command.vectrum.upgrade.side_needed", pos.toShortString()));
             return 0;
         }
-        return action.run(LevelNetworks.get(level), block.transportTypes(), false, pos, side);
+        UpgradeType.Kind kind = block instanceof ConduitBlock conduit
+                ? conduit.upgradeKind() : UpgradeType.Kind.LEGACY_CABLE;
+        return action.run(LevelNetworks.get(level), block.transportTypes(), kind, pos, side);
     }
 
     private static String sideName(CommandContext<CommandSourceStack> context) {
@@ -112,14 +114,18 @@ final class UpgradeCommands {
     }
 
     private static Component describe(Upgrades upgrades) {
-        return Component.translatable("command.vectrum.upgrade.list",
-                upgrades.count(UpgradeType.THROUGHPUT), upgrades.count(UpgradeType.SPEED),
-                upgrades.count(UpgradeType.TYPES), upgrades.count(UpgradeType.FILTER),
-                upgrades.count(UpgradeType.PRIORITY), upgrades.count(UpgradeType.DIMENSION));
+        StringBuilder list = new StringBuilder();
+        for (UpgradeType type : UpgradeType.VALUES) {
+            if (upgrades.count(type) > 0) {
+                list.append(list.length() == 0 ? "" : ", ").append(type.id()).append(' ').append(upgrades.count(type));
+            }
+        }
+        return list.length() == 0 ? Component.translatable("command.vectrum.upgrade.none")
+                : Component.literal(list.toString());
     }
 
     private static int show(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        return withBlock(context, (networks, types, wireless, pos, side) -> {
+        return withBlock(context, (networks, types, kind, pos, side) -> {
             Upgrades upgrades = side == null ? networks.blockUpgrades(pos) : networks.upgrades(pos, side);
             context.getSource().sendSuccess(() -> Component.translatable("command.vectrum.upgrade.show",
                     pos.toShortString(), describe(upgrades)), false);
@@ -134,9 +140,9 @@ final class UpgradeCommands {
             context.getSource().sendFailure(Component.translatable("command.vectrum.upgrade.unknown_type", name));
             return 0;
         }
-        return withBlock(context, (networks, types, wireless, pos, side) -> {
-            if (type.wireless() != wireless) {
-                context.getSource().sendFailure(Component.translatable(wireless
+        return withBlock(context, (networks, types, kind, pos, side) -> {
+            if (!type.fits(kind)) {
+                context.getSource().sendFailure(Component.translatable(kind == UpgradeType.Kind.WIRELESS
                         ? "command.vectrum.upgrade.not_for_wireless" : "command.vectrum.upgrade.wireless_only",
                         pos.toShortString()));
                 return 0;
@@ -156,7 +162,7 @@ final class UpgradeCommands {
     }
 
     private static int clear(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        return withBlock(context, (networks, types, wireless, pos, side) -> {
+        return withBlock(context, (networks, types, kind, pos, side) -> {
             if (side == null) {
                 networks.setBlockUpgrades(pos, Upgrades.EMPTY);
             } else {

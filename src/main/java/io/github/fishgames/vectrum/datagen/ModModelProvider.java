@@ -30,9 +30,9 @@ public final class ModModelProvider implements DataProvider {
     }
 
     /**
-     * Cables in the world, including the gas, source and heat cables that only exist with their mods. Single-type cables are 6 px thick, the digital cable 4 px
+     * Cables in the world, including the gas, source and heat pipes that only exist with their mods. Single-type cables are 6 px thick, the network cable 4 px
      * (their placement shape still widens to 10 px while a matching item is held, see
-     * {@link io.github.fishgames.vectrum.block.CableBlock}); the universal cable stays 10 px since it keeps a fixed
+     * {@link io.github.fishgames.vectrum.block.CableBlock}); the universal pipe stays 10 px since it keeps a fixed
      * shape.
      */
     private static final List<Cable> CABLES = List.of(
@@ -210,7 +210,7 @@ public final class ModModelProvider implements DataProvider {
     }
 
     /**
-     * Item cable, painted from regions of {@code item_cable.png}. Every face is looked at from outside (never
+     * Item pipe, painted from regions of {@code item_cable.png}. Every face is looked at from outside (never
      * mirrored, see {@link #plateRight} and {@link #plateUp}):
      * <ul>
      *   <li>every side face of an arm shows {@link #REGION_ARM_POSITIVE} or {@link #REGION_ARM_NEGATIVE}: the arm to
@@ -298,7 +298,7 @@ public final class ModModelProvider implements DataProvider {
     }
 
     /**
-     * Arm of the item cable: the four faces along it, each with its own region and orientation. With {@code cap} the
+     * Arm of the item pipe: the four faces along it, each with its own region and orientation. With {@code cap} the
      * end face is drawn as well, with the region of a core without arms ({@link #CORE_REGIONS}); an arm with a port
      * plate has none, since the plate covers its end.
      */

@@ -7,6 +7,7 @@ import io.github.fishgames.vectrum.platform.forge.mekanism.MekanismCompat;
 import io.github.fishgames.vectrum.command.VectrumCommands;
 import io.github.fishgames.vectrum.datagen.VectrumDataGen;
 import io.github.fishgames.vectrum.gui.EndpointMenu;
+import io.github.fishgames.vectrum.gui.PipeMenu;
 import io.github.fishgames.vectrum.registry.ModMenus;
 import io.github.fishgames.vectrum.registry.Registration;
 import io.github.fishgames.vectrum.core.transport.TransportType;
@@ -49,6 +50,7 @@ public final class VectrumForge {
             Modules.setSource(ArsCompat.init());
         }
         ModMenus.setEndpointFactory(() -> IForgeMenuType.create((id, inventory, buffer) -> new EndpointMenu(id, inventory)));
+        ModMenus.setPipeFactory(() -> IForgeMenuType.create((id, inventory, buffer) -> new PipeMenu(id, inventory)));
         Vectrum.init();
         ForgeNet.init();
         modBus.addListener(VectrumForge::onRegister);

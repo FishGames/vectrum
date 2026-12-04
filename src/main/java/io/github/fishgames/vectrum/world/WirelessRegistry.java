@@ -199,7 +199,7 @@ public final class WirelessRegistry extends SavedData {
             for (Direction side : Sides.ALL) {
                 BlockPos neighbour = pos.relative(side);
                 if (level.hasChunkAt(neighbour) && Ports.find(type, level, neighbour, side.getOpposite()) != null) {
-                    result.add(Target.of(type, level, pos, side, neighbour, networks.effectiveSettings(pos, side, true)));
+                    result.add(Target.of(type, level, pos, side, neighbour, networks.effectiveSettings(pos, side)));
                 }
             }
             boolean[] attachedComplete = {true};

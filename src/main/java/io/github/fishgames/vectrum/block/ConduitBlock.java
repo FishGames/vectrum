@@ -3,7 +3,10 @@ package io.github.fishgames.vectrum.block;
 import io.github.fishgames.vectrum.core.config.VectrumConfig;
 import io.github.fishgames.vectrum.core.network.NodeKind;
 import io.github.fishgames.vectrum.gui.EndpointMenu;
+import io.github.fishgames.vectrum.gui.PipeMenu;
 import io.github.fishgames.vectrum.core.transport.TransportType;
+import io.github.fishgames.vectrum.core.routing.PortSettings;
+import io.github.fishgames.vectrum.core.upgrade.UpgradeEffects;
 import io.github.fishgames.vectrum.core.upgrade.UpgradeType;
 import io.github.fishgames.vectrum.registry.ModItems;
 import io.github.fishgames.vectrum.logistics.Signals;
@@ -119,7 +122,25 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
         return !signal && !portless();
     }
 
-    /** {@code true}: the block never has inventory port sides (digital cable, coder). */
+    /**
+     * Whether the block works with channels: single-type quantity cables. Their settings are per channel, with the
+     * smart upgrade unlocking filter, access side, redstone and distribution mode.
+     */
+    public boolean channels() {
+        return acceptsUpgrades() && types.size() == 1;
+    }
+
+    /** The unlock rules of the block's settings. */
+    public LevelNetworks.Gating gating() {
+        return channels() ? LevelNetworks.Gating.CHANNEL : LevelNetworks.Gating.FREE;
+    }
+
+    /** Which upgrades the block takes. */
+    public UpgradeType.Kind upgradeKind() {
+        return channels() ? UpgradeType.Kind.CHANNEL_CABLE : UpgradeType.Kind.LEGACY_CABLE;
+    }
+
+    /** {@code true}: the block never has inventory port sides (network cable, coder). */
     protected boolean portless() {
         return false;
     }
@@ -204,8 +225,14 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
         int shortest = Integer.MAX_VALUE;
         for (Direction side : Sides.ALL) {
             Connection connection = connection(state, side);
-            if (connection == Connection.SOURCE || connection == Connection.TARGET) {
-                shortest = Math.min(shortest, networks.interval(pos, side));
+            if (connection != Connection.SOURCE && connection != Connection.TARGET) {
+                continue;
+            }
+            int channels = UpgradeEffects.channels(networks.upgrades(pos, side));
+            for (int channel = 0; channel < channels; channel++) {
+                if (networks.settings(pos, side, channel).enabled(channel)) {
+                    shortest = Math.min(shortest, networks.interval(pos, side, channel));
+                }
             }
         }
         return shortest == Integer.MAX_VALUE ? VectrumConfig.get().transferInterval(0) : shortest;
@@ -273,6 +300,28 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
         return null;
     }
 
+    /**
+     * Whether the neighbour offers a port to the side: at the face towards the cable, or at the face a channel of the
+     * side is set to access.
+     */
+    private boolean portNear(LevelNetworks networks, Level level, BlockPos pos, Direction side, BlockPos neighbour) {
+        if (findPort(level, neighbour, side.getOpposite()) != null) {
+            return true;
+        }
+        if (networks == null || !channels()) {
+            return false;
+        }
+        int channels = UpgradeEffects.channels(networks.upgrades(pos, side));
+        for (int channel = 0; channel < channels; channel++) {
+            PortSettings settings = networks.effectiveSettings(pos, side, channel, LevelNetworks.Gating.CHANNEL);
+            if (settings.access() != PortSettings.AUTO_ACCESS
+                    && findPort(level, neighbour, LevelNetworks.accessFace(settings, side)) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Roles
 
     /**
@@ -296,8 +345,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
 
     /** Chosen role of the side, or the default role. */
     public EndpointMode effectiveMode(LevelNetworks networks, Level level, BlockPos pos, Direction side) {
-        EndpointMode stored = networks.storedMode(pos, side);
-        return stored != null ? stored : defaultMode(level, pos.relative(side));
+        return networks.sideMode(pos, side, defaultMode(level, pos.relative(side)));
     }
 
     // State computation
@@ -330,7 +378,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
                 connection = Connection.LINK;
             } else if (networks != null && !portless()) {
                 EndpointMode mode = effectiveMode(networks, level, pos, side);
-                if (mode != EndpointMode.OFF && findPort(level, neighbourPos, side.getOpposite()) != null) {
+                if (mode != EndpointMode.OFF && portNear(networks, level, pos, side, neighbourPos)) {
                     connection = mode == EndpointMode.SOURCE ? Connection.SOURCE : Connection.TARGET;
                 }
             }
@@ -457,7 +505,6 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
                 networks.remove(type, pos);
                 networks.clearThroughput(type, pos);
             }
-            networks.clearModes(pos);
             networks.clearFrequency(pos);
             networks.clearSevered(pos);
             networks.clearSettings(pos);
@@ -494,6 +541,13 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
             return;
         }
         LevelNetworks networks = LevelNetworks.get(level);
+        if (!signal) {
+            int rest = networks.restTicks(pos, level.getGameTime());
+            if (rest > 0) {
+                level.scheduleTick(pos, this, rest);
+                return;
+            }
+        }
         if (signal || networks.refreshDue(pos, level.getGameTime())) {
             refresh(level, pos, false);
             BlockState refreshed = level.getBlockState(pos);
@@ -520,7 +574,10 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
             level.scheduleTick(pos, this, 1, TickPriority.HIGH);
             return;
         }
-        level.scheduleTick(pos, this, networks.nextDelay(pos, moved > 0, tickInterval(networks, pos, current)));
+        long now = level.getGameTime();
+        int retry = networks.takeRetry(pos, now);
+        int delay = networks.nextDelay(pos, moved > 0 || retry > 0, tickInterval(networks, pos, current), now);
+        level.scheduleTick(pos, this, retry > 0 ? Math.min(delay, retry) : delay);
     }
 
     // Wrench
@@ -571,7 +628,8 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
             return connection(state, side) != Connection.LINK;
         }
         BlockPos neighbour = pos.relative(side);
-        return level.hasChunkAt(neighbour) && findPort(level, neighbour, side.getOpposite()) != null;
+        return level.hasChunkAt(neighbour) && portNear(level instanceof ServerLevel server
+                ? LevelNetworks.get(server) : null, level, pos, side, neighbour);
     }
 
     /** Role after {@code current} in the wrench cycle; the energy cable runs push and pull, pull only, off. */
@@ -679,7 +737,11 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
             if (side == null) {
                 player.displayClientMessage(Component.translatable("message.vectrum.no_inventory"), true);
             } else {
-                EndpointMenu.open(serverPlayer, server, pos, side);
+                if (channels()) {
+                    PipeMenu.open(serverPlayer, server, pos, side);
+                } else {
+                    EndpointMenu.open(serverPlayer, server, pos, side);
+                }
             }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
@@ -749,7 +811,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
      * Placement/interaction shape: decides what the crosshair hits here, so it governs opening the port screen, the
      * wrench, and targeting through or against this block while placing or breaking something else.
      * <ul>
-     *   <li>No {@link #expandedSelectionSpec} (universal cable, item endpoint): always {@link #selectionSpec}.</li>
+     *   <li>No {@link #expandedSelectionSpec} (universal pipe, item endpoint): always {@link #selectionSpec}.</li>
      *   <li>Otherwise: {@link #expandedSelectionSpec} while the wrench, a cable, a coder or a wireless port is held
      *       ({@link #isExpandTrigger}), so the network stays easy to extend; {@link #selectionSpec} (matching the
      *       rendered model) the rest of the time, so an empty hand or an unrelated item can click past the cable.</li>

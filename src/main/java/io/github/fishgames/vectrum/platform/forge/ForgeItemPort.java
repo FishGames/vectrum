@@ -68,54 +68,59 @@ final class ForgeItemPort implements ItemPort {
             slots = allSlots();
         }
         for (int slot : slots) {
+            // A slot is taken from until it is empty, the target refuses or the amount is reached: storages with
+            // large stacks hand out one stack size per extraction
+            while (moved < max && !RunLimit.expired()) {
+                RunLimit.progress();
+                // 1. probe: slot offer
+                ItemStack probe = from.extractItem(slot, max - moved, true);
+                if (probe.isEmpty() || (verdicts != null && !allowed(verdicts, filter, probe.getItem()))) {
+                    break;
+                }
+                if (movedTypes.size() >= maxTypes && !containsType(movedTypes, probe)) {
+                    break;
+                }
+                if (refused != null && containsType(refused, probe)) {
+                    break;
+                }
+                // 2. probe: target acceptance
+                ItemStack rest = ItemHandlerHelper.insertItem(to, probe, true);
+                int accepted = probe.getCount() - rest.getCount();
+                if (accepted <= 0) {
+                    if (refused == null) {
+                        refused = new ArrayList<>(2);
+                    }
+                    if (refused.size() < MAX_REMEMBERED_REFUSALS) {
+                        refused.add(probe);
+                    }
+                    break;
+                }
+                // 3. transfer
+                ItemStack taken = from.extractItem(slot, accepted, false);
+                if (taken.isEmpty()) {
+                    break;
+                }
+                ItemStack leftover = ItemHandlerHelper.insertItem(to, taken, false);
+                int delivered = taken.getCount() - leftover.getCount();
+                moved += delivered;
+                if (delivered > 0) {
+                    refused = null;
+                    if (!containsType(movedTypes, taken)) {
+                        movedTypes.add(taken);
+                    }
+                }
+                if (!leftover.isEmpty()) {
+                    // 4. return remainder to the source
+                    ItemStack lost = ItemHandlerHelper.insertItem(from, leftover, false);
+                    if (!lost.isEmpty()) {
+                        Vectrum.LOGGER.warn("{}x {} could be moved neither to the target nor back to the source",
+                                lost.getCount(), lost.getItem());
+                    }
+                    break;
+                }
+            }
             if (moved >= max || RunLimit.expired()) {
                 break;
-            }
-            RunLimit.progress();
-            // 1. probe: slot offer
-            ItemStack probe = from.extractItem(slot, max - moved, true);
-            if (probe.isEmpty() || (verdicts != null && !allowed(verdicts, filter, probe.getItem()))) {
-                continue;
-            }
-            if (movedTypes.size() >= maxTypes && !containsType(movedTypes, probe)) {
-                continue;
-            }
-            if (refused != null && containsType(refused, probe)) {
-                continue;
-            }
-            // 2. probe: target acceptance
-            ItemStack rest = ItemHandlerHelper.insertItem(to, probe, true);
-            int accepted = probe.getCount() - rest.getCount();
-            if (accepted <= 0) {
-                if (refused == null) {
-                    refused = new ArrayList<>(2);
-                }
-                if (refused.size() < MAX_REMEMBERED_REFUSALS) {
-                    refused.add(probe);
-                }
-                continue;
-            }
-            // 3. transfer
-            ItemStack taken = from.extractItem(slot, accepted, false);
-            if (taken.isEmpty()) {
-                continue;
-            }
-            ItemStack leftover = ItemHandlerHelper.insertItem(to, taken, false);
-            int delivered = taken.getCount() - leftover.getCount();
-            moved += delivered;
-            if (delivered > 0) {
-                refused = null;
-                if (!containsType(movedTypes, taken)) {
-                    movedTypes.add(taken);
-                }
-            }
-            if (!leftover.isEmpty()) {
-                // 4. return remainder to the source
-                ItemStack lost = ItemHandlerHelper.insertItem(from, leftover, false);
-                if (!lost.isEmpty()) {
-                    Vectrum.LOGGER.warn("{}x {} could be moved neither to the target nor back to the source",
-                            lost.getCount(), lost.getItem());
-                }
             }
         }
         return moved;
@@ -162,6 +167,15 @@ final class ForgeItemPort implements ItemPort {
             }
         }
         return false;
+    }
+
+    @Override
+    public long storedUnits() {
+        long stored = 0;
+        for (int slot : occupiedSlots()) {
+            stored += handler.getStackInSlot(slot).getCount();
+        }
+        return stored;
     }
 
     @Override

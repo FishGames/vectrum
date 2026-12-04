@@ -2,20 +2,20 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
+    "B": {
+      "item": "vectrum:upgrade_base"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
     "M": {
-      "item": "minecraft:iron_ingot"
-    },
-    "R": {
-      "item": "minecraft:redstone"
-    },
-    "X": {
-      "item": "minecraft:chest"
+      "item": "minecraft:amethyst_shard"
     }
   },
   "pattern": [
-    "MRM",
-    "RXR",
-    "MRM"
+    "GMG",
+    "MBM",
+    "GMG"
   ],
   "result": {
     "item": "vectrum:types_upgrade"

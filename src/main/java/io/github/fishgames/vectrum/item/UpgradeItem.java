@@ -55,7 +55,7 @@ public class UpgradeItem extends Item {
             tell(player, Component.translatable("message.vectrum.upgrade_wireless_only", name));
             return InteractionResult.CONSUME;
         }
-        if (!conduit.acceptsUpgrades()) {
+        if (!conduit.acceptsUpgrades() || !type.fits(conduit.upgradeKind())) {
             tell(player, Component.translatable("message.vectrum.upgrade_not_supported"));
             return InteractionResult.CONSUME;
         }

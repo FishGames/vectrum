@@ -5,17 +5,17 @@
 Logistics for Minecraft without a storage system: move **items, fluids, energy, redstone signals** and, with Mekanism,
 **gases** and **heat**, with Ars Nouveau **source**, between your machines and chests with cables. Lay cables, set what goes in and what goes out, done.
 
-Vectrum runs on **Fabric**, **Forge** and **NeoForge** (Minecraft 1.20.1) and needs no other mod. Texts are available
+Vectrum runs on **Fabric** and **Forge** (Minecraft 1.20.1) and needs no other mod. Texts are available
 in English and German.
 
 <!-- TODO(docs): Screenshots of the four connection types next to each other. Keep the list short and only name things that are visible in the game. -->
 
 ## Features
 
-- Four ways to connect things: single-type cables, one universal cable, a digital network, and wireless ports. Every
+- Four ways to connect things: single-type pipes and cables, one universal pipe, a network of network cables, and wireless ports. Every
   one of them can be crafted at any time and has its own strengths and drawbacks.
-- Optional modules switch on when the other mod is installed: **gas cable** and **heat cable** with Mekanism, **source
-  cable** with Ars Nouveau. The universal cable, the coder and the wireless port carry these types as well.
+- Optional modules switch on when the other mod is installed: **gas pipe** and **heat pipe** with Mekanism, **source
+  pipe** with Ars Nouveau. The universal pipe, the coder and the wireless port carry these types as well.
 - One port screen for everything: role, filter, priority, distribution mode, live throughput.
 - Filters by drag and drop from JEI or EMI.
 - Upgrades instead of channel limits. There is no range limit, no distance cost, and nothing ever stops working
@@ -30,23 +30,22 @@ in English and German.
 | --- | --- |
 | Fabric | Fabric Loader 0.19.5 or newer and Fabric API |
 | Forge | Forge 47 or newer |
-| NeoForge | NeoForge for Minecraft 1.20.1 |
 
 Put the jar of your loader into the `mods` folder. Optional: JEI or EMI (filter by drag and drop), Jade, WTHIT or
-The One Probe (tooltips; The One Probe on Forge/NeoForge only), Mekanism (gases and heat), Ars Nouveau (source); the last two on Forge/NeoForge only.
+The One Probe (tooltips; The One Probe on Forge only), Mekanism (gases and heat), Ars Nouveau (source); the last two on Forge only.
 
 <!-- TODO(docs): A screenshot or GIF of the first chest-to-chest line, and a sentence about the most common first mistake (the chest that should receive must be set to push). -->
 
 ## Getting started
 
-1. Craft a few **item cables** and lay them from one chest to another chest.
+1. Craft a few **item pipes** and lay them from one chest to another chest.
 2. A cable side that touches an inventory becomes a **port**. By default a port is a **pull**:
    the cable takes goods out of the inventory (the side shows a plate).
 3. Right click the cable side at the *target* chest with the **wrench** until it says **push** (the cable puts items into the chest, the plate disappears).
    Items now flow from every pull of the network into that chest.
 4. Right click a cable with an **empty hand** to open the port screen for that side (see below).
 
-Fluid cables work the same way. The energy cable has no roles: every side that touches an energy storage both gives
+Fluid pipes work the same way. The energy cable has no roles: every side that touches an energy storage both gives
 and takes energy, like Mekanism's cables, so connecting it to a source and a consumer is enough. The wrench only
 switches a side on or off. Storages that can give and take (batteries) are balanced towards the same fill level.
 
@@ -54,15 +53,15 @@ Two cables of the same type that touch each other always link into one network. 
 directly next to each other without merging them, right click the touching side with the wrench: it severs the link.
 Right click the same side again to reconnect it.
 
-<!-- TODO(docs): The honest comparison in your own words, ideally with two or three example builds (for instance a farm output, a machine room with a universal cable, a base connected by coders, a wireless link between dimensions). Check that every 'Keep in mind' entry is still true after your own playtest. -->
+<!-- TODO(docs): The honest comparison in your own words, ideally with two or three example builds (for instance a farm output, a machine room with a universal pipe, a base connected by coders, a wireless link between dimensions). Check that every 'Keep in mind' entry is still true after your own playtest. -->
 
 ## Which cable for what?
 
 | Block | Good for | Keep in mind |
 | --- | --- | --- |
-| Item, fluid, energy and redstone cable | Simple, cheap lines for one job | One line per type; different types never mix |
-| Universal cable | Items, fluids and energy (and gas, heat, source when their modules are on) in one line, saves space | Costs the three single cables plus gold; each type still forms its own network |
-| Digital cable and coder | Joins separate cable networks; the digital cable has no limit and needs no upgrades | Needs a coder at every connection point; does not cross dimensions |
+| Item pipe, fluid pipe, energy cable and redstone cable | Simple, cheap lines for one job | One line per type; different types never mix |
+| Universal pipe | Items, fluids and energy (and gas, heat, source when their modules are on) in one line, saves space | Costs the item pipe, fluid pipe and energy cable plus gold; each type still forms its own network |
+| Network cable and coder | Joins separate cable networks; the network cable has no limit and needs no upgrades | Needs a coder at every connection point; does not cross dimensions |
 | Wireless port | No cable at all, also across dimensions (with an upgrade) | Expensive; both ports must be in loaded chunks and set to send or receive |
 
 <!-- TODO(docs): Recipe pictures or a link to JEI/EMI instead of the text table. Re-check the amounts after playtesting, the balancing is not final. -->
@@ -71,20 +70,20 @@ Right click the same side again to reconnect it.
 
 | Item | Recipe |
 | --- | --- |
-| Item cable (6) | iron ingot, copper ingot, iron ingot in a row |
-| Fluid cable (6) | iron ingot, glass, iron ingot in a row |
-| Energy cable (6) | copper ingot, redstone, copper ingot in a row |
-| Redstone cable (6) | redstone, iron ingot, redstone in a row |
-| Gas cable (2) | iron ingot, fluid cable, iron ingot in a row (only with Mekanism) |
-| Heat cable (2) | copper ingot, energy cable, copper ingot in a row (only with Mekanism) |
-| Source cable (2) | source gem, energy cable, source gem in a row (only with Ars Nouveau) |
-| Universal cable | item cable + fluid cable + energy cable + gold ingot (shapeless) |
-| Digital cable (4) | quartz, amethyst shard, quartz in a row |
-| Coder | universal cable in the centre, gold ingots in the corners, diamonds above and below it, ender pearls left and right of it |
+| Item pipe (16) | 3x3: iron ingot, glass pane, iron ingot / chest or barrel, redstone, chest or barrel / iron ingot, glass pane, iron ingot |
+| Fluid pipe (16) | the same with buckets instead of the chests |
+| Energy cable (16) | the same with blocks of redstone instead of the chests |
+| Redstone cable (16) | redstone in the top and bottom row, glass panes in the middle row |
+| Gas pipe (16) | the same with osmium ingots at the sides and an infused alloy in the centre (only with Mekanism) |
+| Heat pipe (16) | the same with copper ingots instead of the chests (only with Mekanism) |
+| Source pipe (16) | the same with source gems instead of the chests (only with Ars Nouveau) |
+| Universal pipe | item pipe + fluid pipe + energy cable + gold ingot (shapeless) |
+| Network cable (16) | quartz in the top and bottom row, glass pane, redstone, glass pane in the middle row |
+| Coder | universal pipe in the centre, gold ingots in the corners, diamonds above and below it, ender pearls left and right of it |
 | Wireless port (2) | nether star in the centre, gold ingots in the corners, eyes of ender above and below it, diamonds left and right of it |
 | Wrench | 3 iron ingots and 1 copper ingot in a wrench shape (iron in the top corners and at the bottom, copper in the centre) |
 | Diagnostic tool | glass pane, copper ingot, iron ingot from top to bottom |
-| Item endpoint | hopper + item cable + iron ingot (shapeless) |
+| Item endpoint | hopper + item pipe + iron ingot (shapeless) |
 
 All recipes are also shown in JEI and EMI.
 
@@ -93,24 +92,50 @@ All recipes are also shown in JEI and EMI.
 ## The port screen
 
 Right click a cable side, a coder or a wireless port with an empty hand. The screen shows the settings of the side you
-clicked; the arrows at the top switch to the next side.
+clicked.
 
-- **Name**: an optional name for the port; empty shows the name of the block. It is only used in this screen and is not copied by copy and paste.
-- **Role**: pull (the cable takes out of the block, shown by a plate), push (the cable puts into the block, plain arm), or off. The energy cable cycles push & pull (default: gives and takes, depending on what the block allows), pull (only takes) and off. The digital cable has no roles.
-- **Distribution** (pull sides): sequential, round robin, or balanced.
-- **Redstone**: ignore the signal, work only with a signal, or only without one. The signal is the one that reaches the block of the port. Not available on wireless ports.
-- **Priority**: type a number; ports with a higher number are supplied first. Needs the priority upgrade.
-- **Filter**: whitelist or blacklist. Needs the filter upgrade. Drag an item or fluid from JEI or EMI onto a filter
-  slot, or click a slot with the item in your hand. A bucket adds the fluid.
-- **Upgrade slots**: one slot per upgrade; put upgrades in and take them out by hand. They belong to the side you are looking at.
-- **Statistics**: the live flow and the current limit, and how many sources and targets the network has.
-- **Copy and paste** (the two icons) the settings of one side to another.
-- **Gear**: opens the advanced settings page. It is empty for now; some of the settings above will move there.
+### Single-type pipes and cables (item, fluid, energy, gas, source, heat)
 
-Options whose upgrade is missing are not shown. The digital cable has no screen. The coder screen sets the frequency,
-the wireless port screen the frequency and whether the port sends, receives, both, or nothing, per type.
+These cables have a **pipe screen**. It edits the side you clicked; a cable with several neighbours has one screen per
+neighbour. Every side has up to nine **channels**, each with its own settings. The tabs above the panel select a
+channel; a channel upgrade unlocks each further one. A new channel starts switched off.
 
-<!-- TODO(docs): A table with the real numbers per level (items per second for 0 to 6 throughput upgrades, ticks between transfers for 0 to 3 speed upgrades), and a sentence on which upgrade is worth crafting first. -->
+- **Power button** (top left): switches the selected channel on (green) or off (white).
+- **Mode**: pull (the cable takes out of the block) or push (the cable puts into the block). On the energy cable push
+  is "both": the side gives and takes, depending on what the block allows.
+- **Quantity**: how many items (mB, FE) one transfer moves, up to what the throughput upgrades allow.
+- **Delay**: time between two transfers. Type a number and a unit letter (`t` ticks, `s` seconds, `m` minutes) or use the
+  small button to switch the unit. The speed upgrades set the shortest delay.
+- **Upgrade slots** (right): one slot per upgrade; they belong to the side and apply to all its channels.
+
+With the **smart upgrade** the screen also shows:
+
+- **Priority**: type a number; targets with a higher number are supplied first.
+
+- **Side**: the face of the neighbouring block the channel works on; auto means the face towards the cable. Some machines
+  only take things on certain faces.
+- **Redstone**: the torch picture switches between ignoring the signal (two torches), working with a signal (lit) and
+  working without one (unlit).
+- **Gear**: the advanced settings page; it holds the distribution mode (sequential, round robin, balanced) for now.
+- **Filter** (panel on the left): the entries stay in the order they were added in, and every entry is either a
+  whitelist or a blacklist entry, so both can be mixed. A blacklisted item never passes; when the list has any whitelist
+  entry, everything not listed is held back, otherwise everything not listed passes. The panel shows five slots per row and grows with every entry:
+  after the last entry there is always one empty slot and one slot with a plus (up to 40 entries). Drag an item or fluid
+  from JEI or EMI onto a slot, or click the empty or the plus slot with the item in your hand. A bucket adds the fluid.
+  Click an entry with an empty hand: left click swaps it between whitelist and blacklist (blacklist entries are tinted
+  red), right click removes it. Click the plus slot with an empty hand to type a resource id instead
+  (for example `mekanism:hydrogen`); Enter adds it, Esc cancels.
+- **Copy and paste** (small buttons next to the gear): copies the settings of the selected channel (not the name) and
+  applies them to the selected channel of another cable of the same kind. Both buttons need the smart upgrade.
+
+### Universal pipe, wireless port, coder
+
+These keep the older screen: name, role, distribution, redstone, priority and filter (no upgrade needed), upgrade
+slots, statistics, copy and paste, and the gear for the advanced page, which is still empty. The role buttons are pull,
+push and off. The network cable has no screen. The coder screen sets the frequency, the wireless port screen the
+frequency and whether the port sends, receives, both, or nothing, per type.
+
+Options whose upgrade is missing are not shown.
 
 ## Upgrades
 
@@ -121,25 +146,31 @@ the whole block.
 
 | Upgrade | Effect | Maximum |
 | --- | --- | --- |
-| Throughput | Four times the amount per transfer | 6 |
-| Speed | Halves the time between transfers | 3 |
-| Types | One more item type per transfer | 4 |
-| Filter | Unlocks the filter | 1 |
-| Priority | Unlocks the priority | 1 |
+| Throughput | One step up per upgrade; items per transfer: 4, 8, 16, 32, 64, 192 (3 stacks), 576 (9), 1728 (27), 10000 | 8 |
+| Speed | The time between transfers shrinks by the same ratio per upgrade, from 2 s (40 ticks) to 1 tick: 40, 25, 16, 10, 6, 4, 3, 2, 1 | 8 |
+| Types | One more item type per transfer (1 to 9) | 8 |
+| Smart | Unlocks filter, priority, side, redstone, copy and paste and the advanced settings (single-type cables) | 1 |
+| Channel | Unlocks one more channel (single-type cables) | 8 |
 | Dimension | Lets a wireless port link across dimensions | 1 |
 
-Without upgrades a port moves 4 items, 1000 mB of fluid or 2000 FE every half second. The numbers in this table and
-in the sentence are the defaults of the [configuration](#configuration). Every upgrade is crafted as a ring: four
-ingots in the corners, four redstone at the sides, and a marker item in the centre.
+Without upgrades a port moves 4 items, 1000 mB of fluid or 2000 FE every two seconds (40 ticks). The numbers in this table
+and in the sentence are the defaults of the [configuration](#configuration). An item that a cable delivers into a storage
+can be taken on by the next cable only after the delivering cable's interval has passed, so an item needs at least one
+interval per cable it passes. Fluids, gas, source, heat and energy use the same factors on their own base amounts; their
+balance is still open.
 
-| Upgrade | Corners | Centre |
-| --- | --- | --- |
-| Throughput | iron ingot | hopper |
-| Speed | copper ingot | clock |
-| Types | iron ingot | chest |
-| Filter | copper ingot | paper |
-| Priority | copper ingot | gold ingot |
-| Dimension | diamond (gold ingots instead of redstone at the sides) | eye of ender |
+Every upgrade is crafted from the **upgrade base**. The base is crafted first (iron ingots around the edge except for
+redstone above and below the centre, a nether quartz in the centre; makes two). An upgrade has glass panes in the
+corners, four of its marker items at the sides and the upgrade base in the centre.
+
+| Upgrade | Marker item |
+| --- | --- |
+| Throughput | chest or barrel |
+| Speed | sugar |
+| Types | amethyst shard |
+| Smart | paper |
+| Channel | eye of ender |
+| Dimension | upgrade base + eye of ender + diamond (shapeless) |
 
 <!-- TODO(docs): A small example (lever to lamp over a long distance) with a screenshot. -->
 
@@ -180,7 +211,7 @@ For operators (permission level 2):
 | --- | --- |
 | `/vectrum diagnose <pos> [side]` | Explains why goods do or do not flow |
 | `/vectrum throughput <pos> [<value>\|reset]` | Shows or sets the throughput limit |
-| `/vectrum port <pos> <side> ...` | Role, priority, mode and filter of a side |
+| `/vectrum port <pos> <side> ...` | Role, priority, mode and filter of a side (channel 1 of single-type cables) |
 | `/vectrum upgrade <pos> [<side>] ...` | Adds or removes upgrades of a side (cables need the side) |
 | `/vectrum frequency <pos> [<value>]` | Shows or sets a coder or wireless frequency |
 | `/vectrum wireless <pos> [mode <type> <mode>]` | Link mode of a wireless port |
@@ -200,9 +231,9 @@ source = 1000
 heat = 10000
 
 [upgrades]
-throughput = [1, 4, 16, 64, 256, 1024, 4096]
-speed = [10, 5, 2, 1]
-item_types = [1, 2, 3, 4, 5]
+throughput = [1, 2, 4, 8, 16, 48, 144, 432, 2500]
+speed = [40, 25, 16, 10, 6, 4, 3, 2, 1]
+item_types = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 [wireless]
 interval = 10
@@ -225,11 +256,13 @@ refresh_interval = 100
 | `speed` | Ticks between two transfers; entry *n* applies with *n* speed upgrades |
 | `item_types` | Item types per transfer and target; entry *n* applies with *n* type upgrades |
 | `wireless.interval`, `redstone.interval` | Ticks between two runs of a wireless port or a redstone cable |
-| `idle_interval_max` | Longest wait in ticks of a source that has moved nothing for more than 30 ticks; 0 turns the waiting off |
+| `idle_interval_max` | Longest time in ticks that a source which has moved nothing for more than 30 ticks skips its runs; goods that a cable delivers next to it end the skipping at once; 0 turns the skipping off |
 | `target_pause` | Ticks a target is skipped after it refused goods, by number of refusals in a row; the last entry repeats |
 | `time_budget_micros` | Microseconds per server tick all transfers may use together; work over the limit waits for the next tick; 0 means no limit |
 | `run_budget_micros` | Microseconds one run of one cable may use; a cable that would take longer moves the rest in its next run; 0 means no limit |
 | `refresh_interval` | Ticks between two checks of a cable's connections; changes next to the cable are noticed at once |
+
+A file that still holds the tables of the first release is rewritten with the current ones when the mod starts; tables you changed are kept.
 
 The number of entries of a list minus one is the maximum number of that upgrade (at most 63). Entries must be whole
 numbers; wrong entries are reported in the log and replaced by the defaults.

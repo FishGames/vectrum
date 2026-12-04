@@ -47,10 +47,10 @@ class ResourceFilterTest {
     }
 
     @Test
-    void entriesAreSortedAndImmutable() {
+    void entriesKeepTheirOrderAndAreImmutable() {
         ResourceFilter filter = ResourceFilter.NONE.with("b:b").with("a:a");
 
-        assertEquals("a:a", filter.ids().iterator().next());
+        assertEquals("b:b", filter.ids().iterator().next());
         try {
             filter.ids().add("c:c");
             throw new AssertionError("Set must be immutable");
@@ -76,5 +76,32 @@ class ResourceFilterTest {
         assertTrue(fluidsOnly.isEmpty());
         assertTrue(fluidsOnly.matches("minecraft:lava"));
         assertTrue(ResourceFilter.NONE.restrictedTo(id -> false).isEmpty());
+    }
+
+    @Test
+    void entriesMayBeMixedAndAreSwappedOneByOne() {
+        ResourceFilter filter = ResourceFilter.NONE.with("a:a").with("b:b", true).with("c:c");
+
+        assertTrue(filter.matches("a:a"));
+        assertFalse(filter.matches("b:b"));
+        // a whitelist entry exists: anything not listed is held back
+        assertFalse(filter.matches("x:x"));
+        assertFalse(filter.uniform());
+
+        ResourceFilter swapped = filter.toggled("a:a").toggled("c:c");
+        assertFalse(swapped.matches("a:a"));
+        assertTrue(swapped.isBlacklisted("c:c"));
+        assertTrue(swapped.uniform());
+        // only blacklist entries left: the rest passes
+        assertTrue(swapped.matches("x:x"));
+        assertEquals("a:a", swapped.ids().iterator().next());
+    }
+
+    @Test
+    void addingAnExistingIdKeepsItsPlaceAndKind() {
+        ResourceFilter filter = ResourceFilter.NONE.with("a:a", true).with("b:b").with("a:a");
+
+        assertTrue(filter.isBlacklisted("a:a"));
+        assertEquals(2, filter.ids().size());
     }
 }

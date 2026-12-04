@@ -12,12 +12,12 @@ public enum UpgradeType {
     SPEED(false),
     /** More item types per transfer. */
     TYPES(false),
-    /** Unlocks the filter. */
-    FILTER(false),
-    /** Unlocks the priority setting. */
-    PRIORITY(false),
     /** Wireless port only: allows links across dimensions. */
-    DIMENSION(true);
+    DIMENSION(true),
+    /** Channel cables: unlocks filter, side, redstone and the advanced settings. */
+    SMART(false),
+    /** Channel cables: unlocks one more channel per upgrade. */
+    CHANNEL(false);
 
     public static final UpgradeType[] VALUES = values();
 
@@ -32,6 +32,25 @@ public enum UpgradeType {
         return wireless;
     }
 
+    /** The kinds of block that take upgrades. */
+    public enum Kind {
+        /** Cables with one setting per side (universal pipe). */
+        LEGACY_CABLE,
+        /** Cables with channels (single-type cables). */
+        CHANNEL_CABLE,
+        /** Wireless port. */
+        WIRELESS
+    }
+
+    /** Whether the upgrade can be installed in a block of the kind. */
+    public boolean fits(Kind kind) {
+        return switch (this) {
+            case THROUGHPUT, SPEED, TYPES -> kind != Kind.WIRELESS;
+            case SMART, CHANNEL -> kind == Kind.CHANNEL_CABLE;
+            case DIMENSION -> kind == Kind.WIRELESS;
+        };
+    }
+
     /** Maximum number that can be installed. */
     public int maxCount() {
         VectrumConfig config = VectrumConfig.get();
@@ -39,7 +58,8 @@ public enum UpgradeType {
             case THROUGHPUT -> config.maxThroughputUpgrades();
             case SPEED -> config.maxSpeedUpgrades();
             case TYPES -> config.maxTypeUpgrades();
-            case FILTER, PRIORITY, DIMENSION -> 1;
+            case DIMENSION, SMART -> 1;
+            case CHANNEL -> io.github.fishgames.vectrum.core.routing.PortKey.CHANNELS - 1;
         };
     }
 

@@ -6,12 +6,53 @@ All notable changes to Vectrum. Newest first.
 
 <!-- TODO(docs): Before the first release, rewrite this section as release notes for 0.1.0 in a few sentences of prose (what the mod does, what is new, known problems) and add the release date. The bullet list below can stay as the detailed part. -->
 
+### Changed
+- Upgrades are balanced for eight steps: throughput 4, 8, 16, 32, 64, 192, 576, 1728, 10000 items (eight upgrades),
+  speed from 2 seconds down to 1 tick in eight steps of equal ratio, types one more per upgrade (up to nine), smart one,
+  channel eight. Without upgrades a port transfers every 2 seconds (it was every half second). A config file with the
+  tables of the first release is rewritten with these.
+- Priority, copy and paste belong to the smart upgrade; without it the controls are hidden and the server ignores them.
+- The filter and upgrade panels of the pipe screen are flush with the top edge of the main panel.
+- Every upgrade is crafted from the new upgrade base.
+
+### Renamed
+- Names of the blocks: Item Pipe, Fluid Pipe, Energy Cable, Redstone Cable, Gas Pipe, Source Pipe, Heat Pipe, Universal
+  Pipe and Network Cable (was Digital Cable); the same names in German. Ids stay (`item_cable`, `digital_cable`, ...).
+
+### Changed (recipes)
+- New recipes: all cables craft 16 at a time (iron ingot and glass pane on the outside; chest or barrel, bucket, block
+  of redstone, copper ingot, source gem, or osmium ingot with an infused alloy in the middle; redstone cable and network
+  cable have their own pattern). Upgrades are crafted shaped: glass panes in the corners, the marker item four times at
+  the sides, the upgrade base in the centre (chest or barrel, sugar, amethyst shard, paper, eye of ender).
+
+### Fixed
+- Items passing through several cables in a row no longer hop faster than the cables' intervals: goods a cable delivers
+  stay in their storage until the interval has passed, so a ring of four cables with 10 ticks each takes 40 ticks per
+  lap. Cables that skipped runs while idle no longer stall a chain: a delivery next to a cable ends its skipping.
+
 ### Added
+- Upgrade base item (placeholder texture).
+- Filter entries keep the order they were added in (they were sorted before) and each entry is a whitelist or a
+  blacklist entry of its own (left click on an entry swaps it, right click removes it); the whitelist/blacklist button of
+  the pipe screen is gone. The old screen's button sets all entries. Saved filters of earlier test worlds are not migrated.
+- Pipe screen for the single-type cables (item, fluid, energy, gas, source, heat): edits the clicked cable side with up
+  to nine channels (tabs), each with its own on/off switch, mode (pull or push), quantity, delay (number with unit t, s
+  or m), priority, access face, redstone mode (torch picture), filter and distribution mode (advanced page). Panels and
+  slots come from Minecraft's own texture; the text fields have a light sunken background. The universal cable, wireless
+  port, redstone cable and coder keep the old screen.
+- The filter panel of the pipe screen grows with its entries: five slots per row, always one empty slot and one plus slot
+  after the last entry (at most 40 entries). With an empty hand the plus slot opens a field for a resource id (for
+  example `mekanism:hydrogen`).
+- Copy and paste of a channel's settings in the pipe screen (small buttons next to the gear); the name is not copied.
+- Smart upgrade (unlocks side, redstone, advanced settings and filter of a channel) and channel upgrade (unlocks one
+  more channel each, at most nine channels); the upgrade kinds decide which upgrades fit which block. Placeholder
+  textures and recipes.
+- Messages for numbers typed into the pipe screen (all three loaders).
 - Port screen: name of the port (only shown in the screen, not copied by paste), redstone mode per port (ignore, with
   signal, without signal; not for wireless ports), priority as a typed number, one upgrade slot per upgrade kind,
   statistics (flow per type, sources and targets of the network), copy, paste and gear icons, and an advanced page
   that is still empty. Pull, Push and Off are the role buttons.
-- Upgrades belong to a cable side instead of the block: speed, throughput, types, filter and priority apply to that
+- Upgrades belong to a cable side instead of the block: speed, throughput and types apply to that
   side only. A wireless port keeps one set for the block. Saved upgrades of earlier test worlds are not migrated.
 - Messages from client to server for the port name and priority (all three loaders).
 - Source cable (Ars Nouveau, Forge/NeoForge): moves source between source jars, relays and other source blocks. Type
@@ -122,6 +163,9 @@ All notable changes to Vectrum. Newest first.
   tables drop through an item tag whose entry is optional.
 
 ### Changed
+- The settings of a cable side are kept per channel (nine per side); the side's arm and plate follow its channels. Only
+  the clicked side is edited in the screen; "all sides at once" no longer exists for single-type cables. Saved roles of
+  older worlds move into channel 1. Dev commands (`/vectrum port`, `role`) act on channel 1.
 - Port roles are called **Pull** and **Push** (E115): Pull = the cable takes out of the adjacent block (the default),
   Push = the cable puts into it. The command is `/vectrum port ... role pull|push|off` (was `in|out`); saved worlds
   keep working as they were. Redstone: a lever is pulled, a lamp pushed.
@@ -195,6 +239,11 @@ All notable changes to Vectrum. Newest first.
 - Cable blockstate changed: worlds from earlier test builds are not compatible.
 
 ### Removed
+- The filter upgrade and the priority upgrade: filter and priority of the universal cable and the wireless port need no
+  upgrade any more; on the single-type cables the smart upgrade unlocks the filter and priority is free. Saved upgrades
+  of earlier test worlds are not migrated.
+- NeoForge for Minecraft 1.20.1 is no longer built (`settings.gradle.kts`); NeoForge returns with 1.21.1. The folder
+  `versions/1.20.1-neoforge` is unused and can be deleted.
 - The template example item and example block.
 
 ### First skeleton

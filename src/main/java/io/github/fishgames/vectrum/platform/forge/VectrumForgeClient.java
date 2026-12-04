@@ -2,6 +2,7 @@ package io.github.fishgames.vectrum.platform.forge;
 
 import io.github.fishgames.vectrum.Vectrum;
 import io.github.fishgames.vectrum.client.EndpointScreen;
+import io.github.fishgames.vectrum.client.PipeScreen;
 import io.github.fishgames.vectrum.client.ProbeClient;
 import io.github.fishgames.vectrum.registry.ModMenus;
 import net.minecraft.client.gui.screens.MenuScreens;
@@ -21,6 +22,7 @@ public final class VectrumForgeClient {
         ProbeClient.init();
         event.enqueueWork(() -> {
             MenuScreens.register(ModMenus.ENDPOINT.get(), EndpointScreen::new);
+            MenuScreens.register(ModMenus.PIPE.get(), PipeScreen::new);
         });
     }
 }

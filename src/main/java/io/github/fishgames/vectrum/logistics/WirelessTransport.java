@@ -69,9 +69,9 @@ public final class WirelessTransport {
                 if (destinations == null) {
                     destinations = new IdentityHashMap<>();
                 }
-                moved += Transport.distribute(level, networks, type, pos, side, source, sourcePos, groups,
-                        WirelessBlock.UNLIMITED, destinations, networks.effectiveSettings(pos, side, true).mode(),
-                        networks.typedFilter(type, pos, side, true), Integer.MAX_VALUE);
+                moved += Transport.distribute(level, networks, type, pos, side, 0, source, sourcePos, groups,
+                        WirelessBlock.UNLIMITED, destinations, networks.effectiveSettings(pos, side).mode(),
+                        networks.typedFilter(type, pos, side), Integer.MAX_VALUE);
             }
         }
         return sending ? moved : NOT_SENDING;

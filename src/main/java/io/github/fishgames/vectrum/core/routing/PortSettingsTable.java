@@ -10,8 +10,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Sparse table of port settings, indexed by block; {@link #get} returns {@link PortSettings#DEFAULT} for absent
- * sides.
+ * Sparse table of port settings, indexed by block, side and channel; {@link #get} returns
+ * {@link PortSettings#DEFAULT} for absent entries.
  */
 public final class PortSettingsTable {
     private final Map<BlockCoord, PortSettings[]> byBlock = new HashMap<>();
@@ -19,7 +19,7 @@ public final class PortSettingsTable {
 
     public PortSettings get(PortKey key) {
         PortSettings[] sides = byBlock.get(key.pos());
-        PortSettings stored = sides == null ? null : sides[key.side().ordinal()];
+        PortSettings stored = sides == null ? null : sides[key.index()];
         return stored == null ? PortSettings.DEFAULT : stored;
     }
 
@@ -31,7 +31,7 @@ public final class PortSettingsTable {
     public boolean set(PortKey key, PortSettings settings) {
         Objects.requireNonNull(settings, "settings");
         PortSettings before = get(key);
-        int side = key.side().ordinal();
+        int side = key.index();
         PortSettings[] sides = byBlock.get(key.pos());
         if (settings.isDefault()) {
             if (sides != null && sides[side] != null) {
@@ -43,7 +43,7 @@ public final class PortSettingsTable {
             }
         } else {
             if (sides == null) {
-                sides = new PortSettings[Direction.VALUES.length];
+                sides = new PortSettings[PortKey.PER_BLOCK];
                 byBlock.put(key.pos(), sides);
             }
             if (sides[side] == null) {
@@ -52,6 +52,20 @@ public final class PortSettingsTable {
             sides[side] = settings;
         }
         return !before.equals(settings);
+    }
+
+    /** Whether the block has stored settings for any channel of the side. */
+    public boolean hasSide(BlockCoord pos, int side) {
+        PortSettings[] stored = byBlock.get(pos);
+        if (stored == null) {
+            return false;
+        }
+        for (int channel = 0; channel < PortKey.CHANNELS; channel++) {
+            if (stored[PortKey.index(side, channel)] != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Removes the settings of all sides of the block at {@code pos}. */
@@ -79,7 +93,7 @@ public final class PortSettingsTable {
             for (int side = 0; side < block.getValue().length; side++) {
                 PortSettings stored = block.getValue()[side];
                 if (stored != null) {
-                    result.put(new PortKey(block.getKey(), Direction.VALUES[side]), stored);
+                    result.put(new PortKey(block.getKey(), Direction.VALUES[side / PortKey.CHANNELS], side % PortKey.CHANNELS), stored);
                 }
             }
         }

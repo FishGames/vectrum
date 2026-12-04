@@ -1,24 +1,18 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "misc",
-  "key": {
-    "D": {
-      "item": "minecraft:diamond"
+  "ingredients": [
+    {
+      "item": "vectrum:upgrade_base"
     },
-    "E": {
+    {
       "item": "minecraft:ender_eye"
     },
-    "G": {
-      "item": "minecraft:gold_ingot"
+    {
+      "item": "minecraft:diamond"
     }
-  },
-  "pattern": [
-    "DGD",
-    "GEG",
-    "DGD"
   ],
   "result": {
     "item": "vectrum:dimension_upgrade"
-  },
-  "show_notification": true
+  }
 }

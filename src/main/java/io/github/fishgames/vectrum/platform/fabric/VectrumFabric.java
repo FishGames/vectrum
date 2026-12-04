@@ -3,6 +3,7 @@ package io.github.fishgames.vectrum.platform.fabric;
 import io.github.fishgames.vectrum.Vectrum;
 import io.github.fishgames.vectrum.command.VectrumCommands;
 import io.github.fishgames.vectrum.gui.EndpointMenu;
+import io.github.fishgames.vectrum.gui.PipeMenu;
 import io.github.fishgames.vectrum.registry.ModMenus;
 import io.github.fishgames.vectrum.registry.Registration;
 import io.github.fishgames.vectrum.core.transport.TransportType;
@@ -22,6 +23,7 @@ public final class VectrumFabric implements ModInitializer {
         Ports.setFinder(TransportType.FLUID, FabricFluidPorts::find);
         Ports.setFinder(TransportType.ENERGY, FabricEnergyPorts::find);
         ModMenus.setEndpointFactory(() -> new MenuType<>(EndpointMenu::new, FeatureFlags.VANILLA_SET));
+        ModMenus.setPipeFactory(() -> new MenuType<>(PipeMenu::new, FeatureFlags.VANILLA_SET));
         Vectrum.init();
         FabricNet.init();
 

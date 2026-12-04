@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "vectrum:upgrade_base"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "M": {
+      "item": "minecraft:ender_eye"
+    }
+  },
+  "pattern": [
+    "GMG",
+    "MBM",
+    "GMG"
+  ],
+  "result": {
+    "item": "vectrum:channel_upgrade"
+  },
+  "show_notification": true
+}

@@ -45,10 +45,43 @@ public final class ConfigFile {
             return new Result(VectrumConfig.DEFAULTS, warnings);
         }
         try {
-            return parse(Files.readAllLines(file, StandardCharsets.UTF_8));
+            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            if (migrateTables(lines)) {
+                Files.write(file, lines, StandardCharsets.UTF_8);
+            }
+            return parse(lines);
         } catch (IOException e) {
             return new Result(VectrumConfig.DEFAULTS, List.of("Cannot read " + file + ": " + e.getMessage()));
         }
+    }
+
+    /** Upgrade tables of the first release: {@code key = value}; a file that still holds one gets the current table. */
+    private static final String[][] FORMER_TABLES = {
+            {"throughput", "[1, 4, 16, 64, 256, 1024, 4096]"},
+            {"speed", "[10, 5, 2, 1]"},
+            {"item_types", "[1, 2, 3, 4, 5]"}};
+
+    /** Replaces upgrade tables that equal the former defaults; true when a line changed. */
+    static boolean migrateTables(List<String> lines) {
+        VectrumConfig d = VectrumConfig.DEFAULTS;
+        String[] current = {list(d.throughputTable()), list(d.speedTable()), list(d.itemTypesTable())};
+        boolean changed = false;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = stripComment(lines.get(i));
+            int eq = line.indexOf('=');
+            if (eq <= 0) {
+                continue;
+            }
+            String key = line.substring(0, eq).trim();
+            String value = line.substring(eq + 1).trim().replaceAll("\\s+", "");
+            for (int t = 0; t < FORMER_TABLES.length; t++) {
+                if (FORMER_TABLES[t][0].equals(key) && FORMER_TABLES[t][1].replaceAll("\\s+", "").equals(value)) {
+                    lines.set(i, key + " = " + current[t]);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     /** Settings written to a new file. */

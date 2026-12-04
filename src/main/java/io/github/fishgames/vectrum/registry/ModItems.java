@@ -39,6 +39,9 @@ public final class ModItems {
     public static final Registered<Item> DIAGNOSTIC_TOOL = plainItem("diagnostic_tool",
             () -> new DiagnosticItem(new Item.Properties().stacksTo(1)));
 
+    /** Base item every upgrade is crafted from. */
+    public static final Registered<Item> UPGRADE_BASE = plainItem("upgrade_base", () -> new Item(new Item.Properties()));
+
     private static final Map<UpgradeType, Registered<Item>> UPGRADES = new EnumMap<>(UpgradeType.class);
 
     static {

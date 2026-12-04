@@ -1,6 +1,7 @@
 package io.github.fishgames.vectrum.platform.fabric;
 
 import io.github.fishgames.vectrum.client.EndpointScreen;
+import io.github.fishgames.vectrum.client.PipeScreen;
 import io.github.fishgames.vectrum.client.ProbeClient;
 import io.github.fishgames.vectrum.net.VectrumNet;
 import io.github.fishgames.vectrum.registry.ModMenus;
@@ -14,6 +15,7 @@ public final class VectrumFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         MenuScreens.register(ModMenus.ENDPOINT.get(), EndpointScreen::new);
+        MenuScreens.register(ModMenus.PIPE.get(), PipeScreen::new);
         ProbeClient.init();
         VectrumNet.setClientSender((id, payload) -> ClientPlayNetworking.send(id, payload));
         ClientPlayNetworking.registerGlobalReceiver(VectrumNet.PROBE_REPLY, (client, handler, buf, responseSender) -> {

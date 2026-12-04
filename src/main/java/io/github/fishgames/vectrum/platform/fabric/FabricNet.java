@@ -14,6 +14,7 @@ final class FabricNet {
         receive(VectrumNet.FILTER_ID);
         receive(VectrumNet.PORT_NAME);
         receive(VectrumNet.PORT_PRIORITY);
+        receive(VectrumNet.PIPE_VALUE);
         receive(VectrumNet.PROBE);
         VectrumNet.setServerSender((player, id, payload) -> ServerPlayNetworking.send(player, id, payload));
     }

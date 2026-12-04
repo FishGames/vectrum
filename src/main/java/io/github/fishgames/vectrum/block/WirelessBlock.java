@@ -125,7 +125,6 @@ public class WirelessBlock extends Block implements NetworkBlock {
             for (TransportType type : TYPES) {
                 networks.remove(type, pos);
             }
-            networks.clearModes(pos);
             networks.clearSettings(pos);
             int[] installed = networks.takeUpgrades(pos);
             for (UpgradeType upgrade : UpgradeType.VALUES) {
@@ -184,6 +183,11 @@ public class WirelessBlock extends Block implements NetworkBlock {
             return;
         }
         LevelNetworks networks = LevelNetworks.get(level);
+        int rest = networks.restTicks(pos, level.getGameTime());
+        if (rest > 0) {
+            level.scheduleTick(pos, this, rest);
+            return;
+        }
         if (networks.refreshDue(pos, level.getGameTime())) {
             syncGraph(level, pos, false);
         }
@@ -196,7 +200,10 @@ public class WirelessBlock extends Block implements NetworkBlock {
             return;
         }
         int interval = VectrumConfig.get().wirelessInterval();
-        level.scheduleTick(pos, this, networks.nextDelay(pos, moved > 0, interval));
+        long now = level.getGameTime();
+        int retry = networks.takeRetry(pos, now);
+        int delay = networks.nextDelay(pos, moved > 0 || retry > 0, interval, now);
+        level.scheduleTick(pos, this, retry > 0 ? Math.min(delay, retry) : delay);
     }
 
     /** Schedules a tick unless one is already scheduled. */

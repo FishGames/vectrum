@@ -2,18 +2,31 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "C": {
-      "item": "minecraft:copper_ingot"
+    "C": [
+      {
+        "item": "minecraft:chest"
+      },
+      {
+        "item": "minecraft:barrel"
+      }
+    ],
+    "G": {
+      "item": "minecraft:glass_pane"
     },
     "I": {
       "item": "minecraft:iron_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone"
     }
   },
   "pattern": [
-    "ICI"
+    "IGI",
+    "CRC",
+    "IGI"
   ],
   "result": {
-    "count": 6,
+    "count": 16,
     "item": "vectrum:item_cable"
   },
   "show_notification": true

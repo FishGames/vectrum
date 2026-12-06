@@ -60,7 +60,7 @@ class LevelNetworksLimitsTest {
         assertEquals(999, networks.throughput(TransportType.ITEM, MANUAL));
         assertEquals(4, networks.throughput(TransportType.ITEM, PLAIN));
 
-        CompoundTag saved = networks.save(new CompoundTag());
+        CompoundTag saved = networks.write(new CompoundTag());
         assertTrue(saved.contains("limitsManual"));
         ListTag limits = saved.getList("limits", 10);
         assertEquals(1, limits.size());
@@ -72,11 +72,11 @@ class LevelNetworksLimitsTest {
     void manualLimitEqualToTheDerivedValueSurvivesANewSave() throws Exception {
         LevelNetworks first = load(legacySave());
         first.setThroughput(TransportType.ITEM, UPGRADED, 16);
-        CompoundTag saved = first.save(new CompoundTag());
+        CompoundTag saved = first.write(new CompoundTag());
 
         LevelNetworks second = load(saved);
         assertEquals(16, second.throughput(TransportType.ITEM, UPGRADED));
-        assertEquals(2, second.save(new CompoundTag()).getList("limits", 10).getCompound(0)
+        assertEquals(2, second.write(new CompoundTag()).getList("limits", 10).getCompound(0)
                 .getLongArray("pos").length);
     }
 
@@ -99,6 +99,6 @@ class LevelNetworksLimitsTest {
         networks.clearThroughput(TransportType.ITEM, MANUAL);
 
         assertEquals(4, networks.throughput(TransportType.ITEM, MANUAL));
-        assertFalse(networks.save(new CompoundTag()).getList("limits", 10).toString().contains("999"));
+        assertFalse(networks.write(new CompoundTag()).getList("limits", 10).toString().contains("999"));
     }
 }

@@ -1,5 +1,6 @@
 package io.github.fishgames.vectrum.world;
 
+import io.github.fishgames.vectrum.Vectrum;
 import io.github.fishgames.vectrum.block.CoderBlock;
 import io.github.fishgames.vectrum.block.ConduitBlock;
 import io.github.fishgames.vectrum.block.EndpointMode;
@@ -20,7 +21,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -86,9 +86,20 @@ public final class WirelessRegistry extends SavedData {
     }
 
     public static WirelessRegistry get(MinecraftServer server) {
+        //? if >=1.21 {
+        /*return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(WirelessRegistry::new,
+                WirelessRegistry::load, net.minecraft.util.datafix.DataFixTypes.LEVEL), DATA_NAME);
+        *///?} else {
         return server.overworld().getDataStorage().computeIfAbsent(WirelessRegistry::load, WirelessRegistry::new,
                 DATA_NAME);
+        //?}
     }
+
+    //? if >=1.21 {
+    /*private static WirelessRegistry load(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        return load(tag);
+    }
+    *///?}
 
     public static WirelessRegistry get(ServerLevel level) {
         return get(level.getServer());
@@ -158,7 +169,7 @@ public final class WirelessRegistry extends SavedData {
                 continue;
             }
             ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION,
-                    new ResourceLocation(member.dimension())));
+                    Vectrum.parse(member.dimension())));
             BlockPos pos = new BlockPos(member.x(), member.y(), member.z());
             if (level != null && level.hasChunkAt(pos) && level.getBlockState(pos).getBlock() instanceof WirelessBlock block
                     && block.hasChannel(LevelNetworks.get(level), level, pos, type, EndpointMode.SOURCE)) {
@@ -290,7 +301,7 @@ public final class WirelessRegistry extends SavedData {
         List<Target> result = new ArrayList<>();
         List<BlockCoord> stale = new ArrayList<>();
         for (BlockCoord member : table.peers(senderNetworks)) {
-            ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, new ResourceLocation(member.dimension())));
+            ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Vectrum.parse(member.dimension())));
             if (level == null) {
                 continue;
             }
@@ -375,7 +386,18 @@ public final class WirelessRegistry extends SavedData {
     // Persistence
 
     @Override
+    //? if >=1.21 {
+    /*public CompoundTag save(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        return write(tag);
+    }
+    *///?} else {
     public CompoundTag save(CompoundTag tag) {
+        return write(tag);
+    }
+    //?}
+
+    /** Writes the state into {@code tag}; independent of the version-specific {@link SavedData#save}. */
+    public CompoundTag write(CompoundTag tag) {
         ListTag definitions = new ListTag();
         for (WirelessTable.Network network : table.networks()) {
             CompoundTag item = new CompoundTag();

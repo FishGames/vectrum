@@ -197,7 +197,9 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
     @Override
     protected void containerTick() {
         super.containerTick();
+        //? if <1.21 {
         nameBox.tick();
+        //?}
         networkPage.tick();
         priorityHold = Math.max(0, priorityHold - 1);
         refreshLayout();
@@ -393,7 +395,11 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
         if (!nameBox.getValue().equals(shown)) {
             updatingBoxes = true;
             nameBox.setValue(shown);
+            //? if >=1.21 {
+            /*nameBox.moveCursorToStart(false);
+            *///?} else {
             nameBox.moveCursorToStart();
+            //?}
             updatingBoxes = false;
         }
     }

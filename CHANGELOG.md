@@ -4,9 +4,17 @@ All notable changes to Vectrum. Newest first.
 
 ## Unreleased
 
+### Added
+- NeoForge 1.21.1 version (`1.21.1-neoforge`) next to Fabric and Forge 1.20.1: all blocks, networks, the coder, the
+  network page, upgrades and the Mekanism (gas, heat), Ars Nouveau (source), JEI, EMI, Jade, WTHIT and The One Probe
+  integrations. The hand-written recipes of the gas, heat and source pipe have their own 1.21 files. Existing 1.20.1
+  worlds cannot be opened in 1.21.1 (Minecraft does not convert modded data between these versions).
+
 <!-- TODO(docs): Before the first release, rewrite this section as release notes for 0.1.0 in a few sentences of prose (what the mod does, what is new, known problems) and add the release date. The bullet list below can stay as the detailed part. -->
 
 ### Changed
+- The universal pipe moves half of the amount of a single-type cable (items 2 instead of 4 without upgrades, with
+  upgrades half of the table value, at least 1). Speed, types per transfer and channels are unchanged.
 - The universal pipe works with channels like the single-type cables: nine channels per side, the same upgrades (smart,
   channel, throughput, speed, types) and the same smart gating. Each channel has its own resource type, chosen with the
   new type button (auto, item, fluid, energy, ...); auto takes the first type the neighbouring block offers. Filter,

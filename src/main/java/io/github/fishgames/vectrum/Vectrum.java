@@ -48,7 +48,9 @@ public final class Vectrum {
     private static Path configDir() {
         //? if fabric {
         return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir();
-        //?} else {
+        //?} else if neoforge {
+        /*return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get();
+        *///?} else {
         /*return net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get();
         *///?}
     }
@@ -58,6 +60,15 @@ public final class Vectrum {
         /*return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
         *///?} else {
         return new ResourceLocation(MOD_ID, path);
+        //?}
+    }
+
+    /** Parses an id given as "namespace:path" ("minecraft" when the namespace is missing). */
+    public static ResourceLocation parse(String id) {
+        //? if >=1.21 {
+        /*return ResourceLocation.parse(id);
+        *///?} else {
+        return new ResourceLocation(id);
         //?}
     }
 

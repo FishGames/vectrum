@@ -1,6 +1,6 @@
-# NeoForge 1.20.1 mod metadata (META-INF/mods.toml)
+# NeoForge 1.21.1 mod metadata (META-INF/neoforge.mods.toml)
 modLoader="javafml"
-loaderVersion="[47,)"
+loaderVersion="[4,)"
 license="${mod_license}"
 
 [[mods]]
@@ -10,25 +10,32 @@ displayName="${mod_name}"
 authors="${mod_authors}"
 description='''${mod_description}'''
 
-[[dependencies.${mod_id}]]
+[[dependencies.vectrum]]
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.vectrum]]
     modId="minecraft"
-    mandatory=true
+    type="required"
     versionRange="[${minecraft_version}]"
     ordering="NONE"
     side="BOTH"
 
 # Optional dependency: Mekanism (gas and heat modules)
-[[dependencies.${mod_id}]]
+[[dependencies.vectrum]]
     modId="mekanism"
-    mandatory=false
-    versionRange="[10.0,)"
+    type="optional"
+    versionRange="[10.7,)"
     ordering="AFTER"
     side="BOTH"
 
 # Optional dependency: Ars Nouveau (source module)
-[[dependencies.${mod_id}]]
+[[dependencies.vectrum]]
     modId="ars_nouveau"
-    mandatory=false
-    versionRange="[4.0,)"
+    type="optional"
+    versionRange="[5.0,)"
     ordering="AFTER"
     side="BOTH"

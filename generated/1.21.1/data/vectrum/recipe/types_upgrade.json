@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "vectrum:upgrade_base"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "M": {
+      "item": "minecraft:amethyst_shard"
+    }
+  },
+  "pattern": [
+    "GMG",
+    "MBM",
+    "GMG"
+  ],
+  "result": {
+    "count": 1,
+    "id": "vectrum:types_upgrade"
+  }
+}

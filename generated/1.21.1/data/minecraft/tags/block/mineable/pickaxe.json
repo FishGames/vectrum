@@ -1,0 +1,13 @@
+{
+  "values": [
+    "vectrum:item_pipe",
+    "vectrum:fluid_pipe",
+    "vectrum:network_cable",
+    "vectrum:coder",
+    "vectrum:wireless_transporter",
+    "vectrum:redstone_cable",
+    "vectrum:energy_cable",
+    "vectrum:universal_pipe",
+    "vectrum:item_endpoint"
+  ]
+}

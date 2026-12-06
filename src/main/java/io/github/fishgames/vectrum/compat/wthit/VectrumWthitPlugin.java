@@ -23,7 +23,7 @@ public final class VectrumWthitPlugin implements IWailaClientPlugin {
     private static final class EndpointProvider implements IBlockComponentProvider {
         @Override
         public void appendBody(ITooltip tooltip, IBlockAccessor accessor, IPluginConfig config) {
-            HitResult hit = accessor.getHitResult();
+            HitResult hit = accessor.getBlockHitResult();
             for (Component line : ProbeClient.lines(accessor.getPosition(), hit.getLocation(), accessor.getSide())) {
                 tooltip.addLine(line);
             }

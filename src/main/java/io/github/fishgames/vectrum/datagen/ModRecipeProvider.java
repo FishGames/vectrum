@@ -3,7 +3,11 @@ package io.github.fishgames.vectrum.datagen;
 import io.github.fishgames.vectrum.core.upgrade.UpgradeType;
 import io.github.fishgames.vectrum.registry.ModItems;
 import net.minecraft.data.PackOutput;
+//? if >=1.21 {
+/*import net.minecraft.data.recipes.RecipeOutput;
+*///?} else {
 import net.minecraft.data.recipes.FinishedRecipe;
+//?}
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.RecipeProvider;
 import net.minecraft.data.recipes.ShapedRecipeBuilder;
@@ -15,12 +19,21 @@ import java.util.function.Consumer;
 
 /** Crafting recipes. */
 public final class ModRecipeProvider extends RecipeProvider {
+    //? if >=1.21 {
+    /*public ModRecipeProvider(PackOutput output, java.util.concurrent.CompletableFuture<net.minecraft.core.HolderLookup.Provider> registries) {
+        super(output, registries);
+    }
+
+    @Override
+    public void buildRecipes(RecipeOutput writer) {
+    *///?} else {
     public ModRecipeProvider(PackOutput output) {
         super(output);
     }
 
     @Override
     public void buildRecipes(Consumer<FinishedRecipe> writer) {
+    //?}
         // Cables: iron and glass pane on the outside, what the cable carries in the middle; 16 per craft
         ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.ITEM_PIPE.get(), 16)
                 .pattern("IGI")
@@ -156,7 +169,11 @@ public final class ModRecipeProvider extends RecipeProvider {
     }
 
     /** Upgrade: glass panes in the corners, the marker item at the sides, the upgrade base in the middle. */
+    //? if >=1.21 {
+    /*private void upgrade(RecipeOutput writer, UpgradeType type, Ingredient marker) {
+    *///?} else {
     private void upgrade(Consumer<FinishedRecipe> writer, UpgradeType type, Ingredient marker) {
+    //?}
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.upgrade(type))
                 .pattern("GMG")
                 .pattern("MBM")

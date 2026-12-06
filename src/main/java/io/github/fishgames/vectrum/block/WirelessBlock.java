@@ -316,10 +316,17 @@ public class WirelessBlock extends Block implements NetworkBlock, ChannelBlock {
     }
 
     /** Empty-hand click on the main hand: opens the screen of the clicked face. */
+    //? if >=1.21 {
+    /*@Override
+    public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+                                            BlockHitResult hit) {
+        InteractionHand hand = InteractionHand.MAIN_HAND;
+    *///?} else {
     @Override
     @SuppressWarnings("deprecation")
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
                                  BlockHitResult hit) {
+    //?}
         if (hand != InteractionHand.MAIN_HAND || !player.getItemInHand(hand).isEmpty()) {
             return InteractionResult.PASS;
         }

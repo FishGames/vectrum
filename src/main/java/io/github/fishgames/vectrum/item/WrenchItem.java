@@ -21,7 +21,7 @@ import net.minecraft.world.phys.Vec3;
 //? if fabric {
 
 //?} else if neoforge {
-/*import net.minecraftforge.common.ToolAction;
+/*import net.neoforged.neoforge.common.ItemAbility;
 *///?} else {
 /*import net.minecraftforge.common.ToolAction;
 *///?}
@@ -41,7 +41,7 @@ public class WrenchItem extends Item {
     //? if fabric {
 
     //?} else if neoforge {
-    /*private static final ToolAction WRENCH_ACTION = ToolAction.get("wrench");
+    /*private static final ItemAbility WRENCH_ACTION = ItemAbility.get("wrench");
     *///?} else {
     /*private static final ToolAction WRENCH_ACTION = ToolAction.get("wrench");
     *///?}
@@ -64,8 +64,8 @@ public class WrenchItem extends Item {
 
     //?} else if neoforge {
     /*@Override
-    public boolean canPerformAction(ItemStack stack, ToolAction toolAction) {
-        return toolAction == WRENCH_ACTION;
+    public boolean canPerformAction(ItemStack stack, ItemAbility itemAbility) {
+        return itemAbility == WRENCH_ACTION;
     }
     *///?} else {
     /*@Override

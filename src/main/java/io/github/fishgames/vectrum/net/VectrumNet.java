@@ -232,7 +232,11 @@ public final class VectrumNet {
         payload.writeBlockPos(pos);
         payload.writeVarInt(lines.size());
         for (Component line : lines) {
+            //? if >=1.21 {
+            /*payload.writeJsonWithCodec(net.minecraft.network.chat.ComponentSerialization.CODEC, line);
+            *///?} else {
             payload.writeComponent(line);
+            //?}
         }
         return payload;
     }
@@ -242,7 +246,11 @@ public final class VectrumNet {
         int count = payload.readVarInt();
         List<Component> lines = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
+            //? if >=1.21 {
+            /*lines.add(payload.readJsonWithCodec(net.minecraft.network.chat.ComponentSerialization.CODEC));
+            *///?} else {
             lines.add(payload.readComponent());
+            //?}
         }
         return lines;
     }

@@ -132,6 +132,11 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
         return acceptsUpgrades();
     }
 
+    /** Whether the block is a universal pipe: several types in one block, which halves its throughput. */
+    public boolean universal() {
+        return hasTypeChoice() && !(this instanceof CoderBlock);
+    }
+
     /** Whether a channel of the block can be set to one of several transport types. */
     public boolean hasTypeChoice() {
         return channels() && types.size() > 1;
@@ -505,6 +510,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
         if (level instanceof ServerLevel server) {
+            LevelNetworks.get(server).setUniversal(pos, universal());
             syncGraph(server, pos, state, true);
             if (signal) {
                 Signals.update(server, LevelNetworks.get(server), pos);
@@ -538,6 +544,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
             if (this instanceof CoderBlock) {
                 WirelessRegistry.get(server).unregister(server, pos);
             }
+            networks.setUniversal(pos, false);
             networks.clearSevered(pos);
             networks.clearSettings(pos);
             networks.setSignalOutput(pos, 0);
@@ -573,6 +580,9 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
             return;
         }
         LevelNetworks networks = LevelNetworks.get(level);
+        if (universal()) {
+            networks.setUniversal(pos, true);
+        }
         if (!signal) {
             int rest = networks.restTicks(pos, level.getGameTime());
             if (rest > 0) {
@@ -755,10 +765,17 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
      *   <li>Cables: the side is the inventory side closest to the hit point; without one a message is sent.</li>
      * </ul>
      */
+    //? if >=1.21 {
+    /*@Override
+    public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+                                            BlockHitResult hit) {
+        InteractionHand hand = InteractionHand.MAIN_HAND;
+    *///?} else {
     @Override
     @SuppressWarnings("deprecation")
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
                                  BlockHitResult hit) {
+    //?}
         if (EndpointMenu.kindOf(state) == null || hand != InteractionHand.MAIN_HAND
                 || !player.getItemInHand(hand).isEmpty()) {
             return InteractionResult.PASS;
@@ -770,6 +787,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
                 player.displayClientMessage(Component.translatable("message.vectrum.no_inventory"), true);
             } else {
                 if (channels()) {
+                    LevelNetworks.get(server).setUniversal(pos, universal());
                     PipeMenu.open(serverPlayer, server, pos, side);
                 } else {
                     EndpointMenu.open(serverPlayer, server, pos, side);

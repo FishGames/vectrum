@@ -137,7 +137,11 @@ public class UpgradeItem extends Item {
     }
 
     @Override
+    //? if >=1.21 {
+    /*public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    *///?} else {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    //?}
         tooltip.add(Component.translatable(getDescriptionId() + ".tooltip")
                 .withStyle(net.minecraft.ChatFormatting.GRAY));
         tooltip.add(Component.translatable("item.vectrum.upgrade.max", type.maxCount())

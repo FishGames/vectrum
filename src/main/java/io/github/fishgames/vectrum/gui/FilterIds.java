@@ -68,6 +68,12 @@ public final class FilterIds {
                 stack = new ItemStack(bucket);
             }
         }
+        //? if >=1.21 {
+        /*stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                Component.literal(id).withStyle(style -> style.withItalic(false)));
+        return stack;
+        *///?} else {
         return stack.setHoverName(Component.literal(id).withStyle(style -> style.withItalic(false)));
+        //?}
     }
 }

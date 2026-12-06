@@ -128,9 +128,25 @@ final class LightBox extends AbstractWidget {
         // A text field makes no click sound
     }
 
+    private static boolean allowed(char codePoint) {
+        //? if >=1.21 {
+        /*return net.minecraft.util.StringUtil.isAllowedChatCharacter(codePoint);
+        *///?} else {
+        return SharedConstants.isAllowedChatCharacter(codePoint);
+        //?}
+    }
+
+    private static String filter(String text) {
+        //? if >=1.21 {
+        /*return net.minecraft.util.StringUtil.filterText(text);
+        *///?} else {
+        return SharedConstants.filterText(text);
+        //?}
+    }
+
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
-        if (!canConsumeInput() || !SharedConstants.isAllowedChatCharacter(codePoint)) {
+        if (!canConsumeInput() || !allowed(codePoint)) {
             return false;
         }
         insert(Character.toString(codePoint));
@@ -159,7 +175,7 @@ final class LightBox extends AbstractWidget {
             return true;
         }
         if (Screen.isPaste(keyCode)) {
-            insert(SharedConstants.filterText(Minecraft.getInstance().keyboardHandler.getClipboard()));
+            insert(filter(Minecraft.getInstance().keyboardHandler.getClipboard()));
             return true;
         }
         switch (keyCode) {

@@ -27,9 +27,16 @@ public final class VectrumDataGen {
             new Entry(true, (output, registries) -> new ModLanguageProvider(output, "de_de")),
             new Entry(true, (output, registries) -> new ModModelProvider(output)),
             // data/
+            //? if >=1.21 {
+            /*new Entry(false, (output, registries) -> new LootTableProvider(output, Set.of(), List.of(
+                    new LootTableProvider.SubProviderEntry(provider -> new ModBlockLoot(), LootContextParamSets.BLOCK)),
+                    registries)),
+            new Entry(false, ModRecipeProvider::new),
+            *///?} else {
             new Entry(false, (output, registries) -> new LootTableProvider(output, Set.of(), List.of(
                     new LootTableProvider.SubProviderEntry(ModBlockLoot::new, LootContextParamSets.BLOCK)))),
             new Entry(false, (output, registries) -> new ModRecipeProvider(output)),
+            //?}
             new Entry(false, ModBlockTagsProvider::new),
             new Entry(false, ModItemTagsProvider::new)
     );

@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "vectrum:upgrade_base"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "M": [
+      {
+        "item": "minecraft:chest"
+      },
+      {
+        "item": "minecraft:barrel"
+      }
+    ]
+  },
+  "pattern": [
+    "GMG",
+    "MBM",
+    "GMG"
+  ],
+  "result": {
+    "count": 1,
+    "id": "vectrum:throughput_upgrade"
+  }
+}

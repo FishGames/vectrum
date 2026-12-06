@@ -5,7 +5,7 @@
 Logistics for Minecraft without a storage system: move **items, fluids, energy, redstone signals** and, with Mekanism,
 **gases** and **heat**, with Ars Nouveau **source**, between your machines and chests with cables. Lay cables, set what goes in and what goes out, done.
 
-Vectrum runs on **Fabric** and **Forge** (Minecraft 1.20.1) and needs no other mod. Texts are available
+Vectrum runs on **Fabric** and **Forge** (Minecraft 1.20.1) and on **NeoForge** (Minecraft 1.21.1) and needs no other mod. Texts are available
 in English and German.
 
 <!-- TODO(docs): Screenshots of the four connection types next to each other. Keep the list short and only name things that are visible in the game. -->
@@ -60,7 +60,7 @@ Right click the same side again to reconnect it.
 | Block | Good for | Keep in mind |
 | --- | --- | --- |
 | Item pipe, fluid pipe, energy cable and redstone cable | Simple, cheap lines for one job | One line per type; different types never mix |
-| Universal pipe | Items, fluids and energy (and gas, heat, source when their modules are on) in one line, saves space | Costs the item pipe, fluid pipe and energy cable plus gold; each type still forms its own network; every channel carries one type, set with the type button |
+| Universal pipe | Items, fluids and energy (and gas, heat, source when their modules are on) in one line, saves space | Costs the item pipe, fluid pipe and energy cable plus gold; each type still forms its own network; every channel carries one type, set with the type button; moves only half of the amount per transfer of a single-type cable |
 | Network cable and coder | Joins separate cable networks; the network cable has no limit and needs no upgrades | Needs a coder at every connection point; does not cross dimensions |
 | Wireless transporter | No cable at all, also across dimensions (with an upgrade) | Expensive; both transporters must be in loaded chunks and in a common network |
 

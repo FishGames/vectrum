@@ -2,7 +2,7 @@
 
 How the project is organised and how to build it. For playing the mod see the `README.md`.
 
-Minecraft 1.20.1 (Java 17) for Fabric and Forge from one shared code base.
+Minecraft 1.20.1 (Java 17) for Fabric and Forge and Minecraft 1.21.1 (Java 21) for NeoForge from one shared code base.
 
 ## Layout
 

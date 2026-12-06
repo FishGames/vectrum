@@ -3,4 +3,17 @@
   <component name="CompilerConfiguration">
     <bytecodeTargetLevel target="17" />
   </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="vectrum.1_20_1-fabric" options="-Xmaxerrs 5000" />
+      <module name="vectrum.1_20_1-fabric.main" options="-Xmaxerrs 5000" />
+      <module name="vectrum.1_20_1-fabric.test" options="-Xmaxerrs 5000" />
+      <module name="vectrum.1_20_1-forge" options="-Xmaxerrs 5000" />
+      <module name="vectrum.1_20_1-forge.main" options="-Xmaxerrs 5000" />
+      <module name="vectrum.1_20_1-forge.test" options="-Xmaxerrs 5000" />
+      <module name="vectrum.1_21_1-neoforge" options="-Xmaxerrs 5000" />
+      <module name="vectrum.1_21_1-neoforge.main" options="-Xmaxerrs 5000" />
+      <module name="vectrum.1_21_1-neoforge.test" options="-Xmaxerrs 5000" />
+    </option>
+  </component>
 </project>

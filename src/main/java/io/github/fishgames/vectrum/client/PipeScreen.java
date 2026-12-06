@@ -483,7 +483,9 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        //? if <1.21 {
         renderBackground(graphics);
+        //?}
         super.render(graphics, mouseX, mouseY, partialTick);
         networkPage.render(graphics, mouseX, mouseY);
         hoveredTab = tabAt(mouseX, mouseY);

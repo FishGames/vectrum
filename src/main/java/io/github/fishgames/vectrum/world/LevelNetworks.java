@@ -282,8 +282,19 @@ public final class LevelNetworks extends SavedData {
             DIMENSION_NAMES.put(key, name);
         }
         requestedDimension = name;
+        //? if >=1.21 {
+        /*return level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(LevelNetworks::create,
+                LevelNetworks::fromTag, net.minecraft.util.datafix.DataFixTypes.LEVEL), DATA_NAME);
+        *///?} else {
         return level.getDataStorage().computeIfAbsent(LevelNetworks::fromTag, LevelNetworks::create, DATA_NAME);
+        //?}
     }
+
+    //? if >=1.21 {
+    /*private static LevelNetworks fromTag(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        return fromTag(tag);
+    }
+    *///?}
 
     private static LevelNetworks create() {
         LevelNetworks networks = new LevelNetworks();
@@ -587,6 +598,19 @@ public final class LevelNetworks extends SavedData {
     /** The block at {@code pos} is no wireless transporter any more. */
     public void unmarkWireless(BlockPos pos) {
         if (wirelessBlocks.remove(pos.asLong())) {
+            sources.remove(pos.asLong());
+        }
+    }
+
+    /** Positions of universal pipes: they move only half of the amount a single-type cable of the same upgrades moves. */
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet universalBlocks = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+
+    /**
+     * Tells the store whether the block at {@code pos} is a universal pipe (not saved; the block says so again when it
+     * is placed, when it ticks and when its screen opens).
+     */
+    public void setUniversal(BlockPos pos, boolean universal) {
+        if (universal ? universalBlocks.add(pos.asLong()) : universalBlocks.remove(pos.asLong())) {
             sources.remove(pos.asLong());
         }
     }
@@ -1128,7 +1152,14 @@ public final class LevelNetworks extends SavedData {
                 return manual;
             }
         }
-        return UpgradeEffects.throughput(baseLimit(type.id()), upgrades);
+        if ((TransportType.FLUID.equals(type) || TransportType.ENERGY.equals(type))
+                && upgrades.count(UpgradeType.THROUGHPUT) >= VectrumConfig.get().maxThroughputUpgrades()) {
+            // Fluids and energy are unlimited with every throughput upgrade installed (on a universal pipe too)
+            return WirelessBlock.UNLIMITED;
+        }
+        long amount = UpgradeEffects.throughput(baseLimit(type.id()), upgrades);
+        // A universal pipe carries one type per channel but all types in one block: half the amount, at least 1
+        return universalBlocks.contains(pos.asLong()) ? Math.max(1, amount / 2) : amount;
     }
 
     /** Sets a manual limit for a block. */
@@ -1550,7 +1581,18 @@ public final class LevelNetworks extends SavedData {
      * Signal outputs, back-off state and caches are not written.
      */
     @Override
+    //? if >=1.21 {
+    /*public CompoundTag save(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        return write(tag);
+    }
+    *///?} else {
     public CompoundTag save(CompoundTag tag) {
+        return write(tag);
+    }
+    //?}
+
+    /** Writes the state into {@code tag}; independent of the version-specific {@link SavedData#save}. */
+    public CompoundTag write(CompoundTag tag) {
         ListTag layers = new ListTag();
         for (NetworkGraph graph : registry.graphs()) {
             List<NodeInfo> nodes = graph.snapshot();

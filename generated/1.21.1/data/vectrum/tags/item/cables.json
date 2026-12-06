@@ -1,0 +1,22 @@
+{
+  "values": [
+    "vectrum:item_pipe",
+    "vectrum:fluid_pipe",
+    "vectrum:energy_cable",
+    "vectrum:redstone_cable",
+    "vectrum:universal_pipe",
+    "vectrum:network_cable",
+    {
+      "id": "vectrum:gas_pipe",
+      "required": false
+    },
+    {
+      "id": "vectrum:source_pipe",
+      "required": false
+    },
+    {
+      "id": "vectrum:heat_pipe",
+      "required": false
+    }
+  ]
+}

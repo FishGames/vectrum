@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "pattern": [
+    "RRR",
+    "GGG",
+    "RRR"
+  ],
+  "result": {
+    "count": 16,
+    "id": "vectrum:redstone_cable"
+  }
+}

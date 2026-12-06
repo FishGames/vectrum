@@ -51,7 +51,7 @@ class LevelNetworksRoleDefaultTest {
         assertEquals(EndpointMode.SOURCE, n.sideMode(chosen, Direction.NORTH, null));
         assertEquals(EndpointMode.TARGET, n.sideMode(chosen, Direction.UP, null));
 
-        CompoundTag saved = n.save(new CompoundTag());
+        CompoundTag saved = n.write(new CompoundTag());
         assertTrue(saved.contains("roleDefault"));
         // New endpoint placed afterwards, then reload: no second migration
         LevelNetworks again = load(saved);

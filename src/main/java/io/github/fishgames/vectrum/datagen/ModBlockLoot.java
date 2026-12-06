@@ -17,11 +17,20 @@ import java.util.function.BiConsumer;
 /** Loot tables: every mod block drops itself. */
 public final class ModBlockLoot implements LootTableSubProvider {
     @Override
+    //? if >=1.21 {
+    /*public void generate(BiConsumer<net.minecraft.resources.ResourceKey<LootTable>, LootTable.Builder> output) {
+        for (Registered<Block> block : ModBlocks.all()) {
+            output.accept(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE,
+                    Vectrum.id("blocks/" + block.id().getPath())), dropSelf(block.get()));
+        }
+    }
+    *///?} else {
     public void generate(BiConsumer<ResourceLocation, LootTable.Builder> output) {
         for (Registered<Block> block : ModBlocks.all()) {
             output.accept(Vectrum.id("blocks/" + block.id().getPath()), dropSelf(block.get()));
         }
     }
+    //?}
 
     private static LootTable.Builder dropSelf(Block block) {
         return LootTable.lootTable().withPool(LootPool.lootPool()

@@ -53,6 +53,7 @@ java {
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release.set(javaVersion)
+    options.compilerArgs.addAll(listOf("-Xmaxerrs", "5000"))
 }
 
 repositories {
@@ -146,7 +147,7 @@ fun DependencyHandlerScope.arsNouveau() {
  * Integrations with the full jar at runtime (dev runs only): JEI unless -PruntimeMods names others, for example
  * -PruntimeMods=emi or -PruntimeMods=jade,wthit,jei,emi,top; -PruntimeMods= (empty) runs without any.
  */
-val runtimeMods = (optProp("runtimeMods") ?: "jei").split(',').filter { it.isNotBlank() }
+val runtimeMods = (optProp("runtimeMods") ?: optProp("default_runtime_mods") ?: "jei").split(',').filter { it.isNotBlank() }
 
 /** Tooltip mods and recipe viewers: compile-only API; full jar at runtime when named in -PruntimeMods. */
 fun DependencyHandlerScope.integrations() {
@@ -154,7 +155,7 @@ fun DependencyHandlerScope.integrations() {
         compile.forEach { "modCompileOnly"(it) { isTransitive = false } }
         if (name in runtimeMods) runtime.forEach { "modRuntimeOnly"(it) { isTransitive = false } }
     }
-    val platform = if (isFabric) "fabric" else "forge"
+    val platform = if (isFabric) "fabric" else loader
     optProp("jade_version")?.let { add("jade", listOf("maven.modrinth:jade:$it"), listOf("maven.modrinth:jade:$it")) }
     optProp("wthit_version")?.let {
         val runtime = mutableListOf("mcp.mobius.waila:wthit:$it")
@@ -201,6 +202,8 @@ dependencies {
             if (mcAtLeast("1.20.2")) {
                 // NeoForge platform from 1.20.2 (versions/<mc>-neoforge/gradle.properties: loom.platform=neoforge)
                 "neoForge"("net.neoforged:neoforge:${prop("neoforge_version")}")
+                mekanism()
+                arsNouveau()
             } else {
                 "forge"("net.neoforged:forge:$mcVersion-${prop("neoforge_version")}")
                 mekanism()
@@ -256,7 +259,7 @@ val expandProps = mapOf(
 
 tasks.processResources {
     inputs.properties(expandProps)
-    filesMatching(listOf("fabric.mod.json", "META-INF/mods.toml", "pack.mcmeta")) {
+    filesMatching(listOf("fabric.mod.json", "META-INF/mods.toml", "META-INF/neoforge.mods.toml", "pack.mcmeta")) {
         expand(expandProps)
     }
 }

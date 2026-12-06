@@ -234,6 +234,11 @@ sourceSets {
     }
 }
 
+// The datagen cache folder is a build helper, not part of the mod
+tasks.processResources {
+    exclude(".cache/**")
+}
+
 tasks.test {
     useJUnitPlatform()
     systemProperty("vectrum.coreDir", rootProject.file("src/main/java/io/github/fishgames/vectrum/core").absolutePath)

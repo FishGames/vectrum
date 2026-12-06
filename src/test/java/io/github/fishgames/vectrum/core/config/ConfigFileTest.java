@@ -39,7 +39,8 @@ class ConfigFileTest {
 
     @Test
     void sourceAndHeatAmountsHaveDefaultsAndAreRead() {
-        assertEquals(1000, VectrumConfig.DEFAULTS.baseAmount("vectrum:source"));
+        assertEquals(500, VectrumConfig.DEFAULTS.baseAmount("vectrum:source"));
+        assertEquals(500, VectrumConfig.DEFAULTS.baseAmount("vectrum:gas"));
         assertEquals(10_000, VectrumConfig.DEFAULTS.baseAmount("vectrum:heat"));
 
         ConfigFile.Result result = ConfigFile.parse(List.of("[amount]", "source = 250", "heat = 77"));
@@ -47,7 +48,23 @@ class ConfigFileTest {
         assertEquals(List.of(), result.warnings());
         assertEquals(250, result.config().baseAmount("vectrum:source"));
         assertEquals(77, result.config().baseAmount("vectrum:heat"));
-        assertEquals(1000, result.config().baseAmount("vectrum:gas"));
+        assertEquals(500, result.config().baseAmount("vectrum:gas"));
+    }
+
+    @Test
+    void formerGasAndSourceDefaultsMoveToTheNewOnesOnce() {
+        List<String> lines = new java.util.ArrayList<>(List.of("[amount]", "gas = 1000", "source = 1000  # old", "fluid = 1000"));
+
+        assertTrue(ConfigFile.migrateAmounts(lines));
+        ConfigFile.Result first = ConfigFile.parse(lines);
+        assertEquals(500, first.config().baseAmount("vectrum:gas"));
+        assertEquals(500, first.config().baseAmount("vectrum:source"));
+        assertEquals(1000, first.config().baseAmount("vectrum:fluid"));
+
+        // A value the player sets to 1000 afterwards is kept: the marker line says the file is migrated
+        lines.set(lines.indexOf("gas = 500"), "gas = 1000");
+        assertEquals(false, ConfigFile.migrateAmounts(lines));
+        assertEquals(1000, ConfigFile.parse(lines).config().baseAmount("vectrum:gas"));
     }
 
     @Test
@@ -119,7 +136,7 @@ class ConfigFileTest {
         ConfigFile.Result second = ConfigFile.load(dir);
 
         assertEquals(16, second.config().baseAmount("vectrum:item"));
-        assertEquals("[amount]\nitem = 16\n", Files.readString(file));
+        assertEquals(ConfigFile.AMOUNTS_MARKER + "\n[amount]\nitem = 16\n", Files.readString(file));
     }
 
     @Test
@@ -142,6 +159,6 @@ class ConfigFileTest {
         Files.writeString(file, "[upgrades]\nspeed = [10, 5]\n");
 
         assertEquals(1, ConfigFile.load(dir).config().maxSpeedUpgrades());
-        assertEquals("[upgrades]\nspeed = [10, 5]\n", Files.readString(file));
+        assertEquals(ConfigFile.AMOUNTS_MARKER + "\n[upgrades]\nspeed = [10, 5]\n", Files.readString(file));
     }
 }

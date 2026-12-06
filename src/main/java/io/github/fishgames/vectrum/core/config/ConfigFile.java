@@ -46,7 +46,8 @@ public final class ConfigFile {
         }
         try {
             List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-            if (migrateTables(lines)) {
+            boolean migrated = migrateAmounts(lines);
+            if (migrateTables(lines) || migrated) {
                 Files.write(file, lines, StandardCharsets.UTF_8);
             }
             return parse(lines);
@@ -60,6 +61,35 @@ public final class ConfigFile {
             {"throughput", "[1, 4, 16, 64, 256, 1024, 4096]"},
             {"speed", "[10, 5, 2, 1]"},
             {"item_types", "[1, 2, 3, 4, 5]"}};
+
+    /** Marker line of a file that already has the amounts of the current defaults (gas and source 500). */
+    static final String AMOUNTS_MARKER = "# amounts: gas and source 500";
+
+    /**
+     * Once per file: gas and source of 1000, the former defaults, become the current default of 500. The marker line
+     * keeps later starts from changing a value the player set to 1000 on purpose.
+     */
+    static boolean migrateAmounts(List<String> lines) {
+        for (String line : lines) {
+            if (line.trim().equals(AMOUNTS_MARKER)) {
+                return false;
+            }
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            String line = stripComment(lines.get(i));
+            int eq = line.indexOf('=');
+            if (eq <= 0) {
+                continue;
+            }
+            String key = line.substring(0, eq).trim();
+            if ((key.equals("gas") || key.equals("source")) && line.substring(eq + 1).trim().equals("1000")) {
+                lines.set(i, key + " = " + (key.equals("gas") ? VectrumConfig.DEFAULTS.gasAmount()
+                        : VectrumConfig.DEFAULTS.sourceAmount()));
+            }
+        }
+        lines.add(0, AMOUNTS_MARKER);
+        return true;
+    }
 
     /** Replaces upgrade tables that equal the former defaults; true when a line changed. */
     static boolean migrateTables(List<String> lines) {
@@ -87,6 +117,7 @@ public final class ConfigFile {
     /** Settings written to a new file. */
     public static String render(VectrumConfig config) {
         StringBuilder out = new StringBuilder();
+        out.append(AMOUNTS_MARKER).append('\n');
         out.append("[amount]\n");
         out.append("item = ").append(config.itemAmount()).append('\n');
         out.append("fluid = ").append(config.fluidAmount()).append('\n');

@@ -13,7 +13,7 @@ public final class VectrumConfig {
     public static final int MAX_UPGRADE_COUNT = 63;
 
     public static final VectrumConfig DEFAULTS = new VectrumConfig(
-            4, 1000, 2000, 1000, 1000, 10_000,
+            4, 1000, 2000, 500, 500, 10_000,
             new long[]{1, 2, 4, 8, 16, 48, 144, 432, 2500},
             new int[]{40, 25, 16, 10, 6, 4, 3, 2, 1},
             new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9},

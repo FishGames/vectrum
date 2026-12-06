@@ -12,7 +12,7 @@ public enum UpgradeType {
     SPEED(false),
     /** More item types per transfer. */
     TYPES(false),
-    /** Wireless port only: allows links across dimensions. */
+    /** Wireless transporter only, one per block: allows links across dimensions. */
     DIMENSION(true),
     /** Channel cables: unlocks filter, side, redstone and the advanced settings. */
     SMART(false),
@@ -27,7 +27,7 @@ public enum UpgradeType {
         this.wireless = wireless;
     }
 
-    /** {@code true}: fits the wireless port only; {@code false}: fits cables and endpoints only. */
+    /** {@code true}: fits the wireless transporter only; {@code false}: fits cables and endpoints only. */
     public boolean wireless() {
         return wireless;
     }
@@ -38,7 +38,7 @@ public enum UpgradeType {
         LEGACY_CABLE,
         /** Cables with channels (single-type cables). */
         CHANNEL_CABLE,
-        /** Wireless port. */
+        /** Wireless transporter: channels per side, no throughput limit. */
         WIRELESS
     }
 
@@ -46,7 +46,7 @@ public enum UpgradeType {
     public boolean fits(Kind kind) {
         return switch (this) {
             case THROUGHPUT, SPEED, TYPES -> kind != Kind.WIRELESS;
-            case SMART, CHANNEL -> kind == Kind.CHANNEL_CABLE;
+            case SMART, CHANNEL -> kind == Kind.CHANNEL_CABLE || kind == Kind.WIRELESS;
             case DIMENSION -> kind == Kind.WIRELESS;
         };
     }

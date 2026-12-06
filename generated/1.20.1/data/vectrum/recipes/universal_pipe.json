@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "item": "vectrum:item_pipe"
+    },
+    {
+      "item": "vectrum:fluid_pipe"
+    },
+    {
+      "item": "vectrum:energy_cable"
+    },
+    {
+      "item": "minecraft:gold_ingot"
+    }
+  ],
+  "result": {
+    "item": "vectrum:universal_pipe"
+  }
+}

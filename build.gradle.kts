@@ -142,8 +142,11 @@ fun DependencyHandlerScope.arsNouveau() {
     }
 }
 
-/** Integrations with the full jar at runtime, chosen with -PruntimeMods=jade,wthit,jei,emi,top (dev runs only). */
-val runtimeMods = (optProp("runtimeMods") ?: "").split(',').filter { it.isNotBlank() }
+/**
+ * Integrations with the full jar at runtime (dev runs only): JEI unless -PruntimeMods names others, for example
+ * -PruntimeMods=emi or -PruntimeMods=jade,wthit,jei,emi,top; -PruntimeMods= (empty) runs without any.
+ */
+val runtimeMods = (optProp("runtimeMods") ?: "jei").split(',').filter { it.isNotBlank() }
 
 /** Tooltip mods and recipe viewers: compile-only API; full jar at runtime when named in -PruntimeMods. */
 fun DependencyHandlerScope.integrations() {

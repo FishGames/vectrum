@@ -7,6 +7,16 @@ All notable changes to Vectrum. Newest first.
 <!-- TODO(docs): Before the first release, rewrite this section as release notes for 0.1.0 in a few sentences of prose (what the mod does, what is new, known problems) and add the release date. The bullet list below can stay as the detailed part. -->
 
 ### Changed
+- The universal pipe works with channels like the single-type cables: nine channels per side, the same upgrades (smart,
+  channel, throughput, speed, types) and the same smart gating. Each channel has its own resource type, chosen with the
+  new type button (auto, item, fluid, energy, ...); auto takes the first type the neighbouring block offers. Filter,
+  priority, redstone and access side of the universal pipe now need the smart upgrade, as on the other cables. Settings
+  of existing universal pipes stay with channel 0 and its automatic type.
+- Quantity, delay and priority are clicked instead of typed: left click adds, right click subtracts; step 1, with Shift
+  10, with Ctrl 100, with Shift and Ctrl 1000. The priority of the endpoint screen works the same way. The unit button of
+  the delay only changes how the delay is shown, and a right click on it goes backwards.
+- Priority goes from -99999 to 99999 (was -9999 to 9999).
+- The side button of the pipe screen also works backwards with a right click, and the side control sits one row lower.
 - Upgrades are balanced for eight steps: throughput 4, 8, 16, 32, 64, 192, 576, 1728, 10000 items (eight upgrades),
   speed from 2 seconds down to 1 tick in eight steps of equal ratio, types one more per upgrade (up to nine), smart one,
   channel eight. Without upgrades a port transfers every 2 seconds (it was every half second). A config file with the
@@ -14,10 +24,48 @@ All notable changes to Vectrum. Newest first.
 - Priority, copy and paste belong to the smart upgrade; without it the controls are hidden and the server ignores them.
 - The filter and upgrade panels of the pipe screen are flush with the top edge of the main panel.
 - Every upgrade is crafted from the new upgrade base.
+- The wireless transporter works with channels like the cables: nine channels per side with the smart gating, a type per
+  channel and the same pipe screen. Pull sends, push receives; a new channel receives. A side facing a storage takes from
+  or fills it, a side facing a cable of that type connects the cable network to the air. It stays unlimited inside a
+  dimension; the dimension upgrade is still needed across dimensions. Smart and channel upgrades are per side.
+- Wireless transporters and coders are joined by networks instead of a frequency number: a block can be in several
+  networks. Transporters reach every transporter that shares one; coders couple their cable networks with coders of
+  the same digital network (joined by network cables) that share one. Networks have a name (names may repeat), are
+  public (everybody can join) or private (owner only), and are not limited in number.
+- The "Netze" button in the screens of the wireless transporter and the coder opens the network page: search, a button
+  for a new network, the list with the member count (selected networks first; left click joins or leaves), and a form
+  to rename, switch public or private, or delete a network (owner or operator). The page works through new messages
+  (`net_query`, `net_action`, `net_page`).
+- The upgrade base recipe makes one item (it made two).
+- Networks are either transporter networks or coder networks. A transporter only lists and joins the first kind, a
+  coder the second, so the list and the block count of a network are no longer mixed. Networks of older worlds count
+  as transporter networks. `/vectrum network create` takes the kind (`transporter` or `coder`).
+- The default role of a new cable side is push (it was pull). Sides whose role was never chosen change with it; chosen
+  roles stay. Redstone cables keep deciding by the neighbouring block.
+- `/vectrum port <pos> <side> role ...` also works for wireless transporters.
+- The coder diagnosis and the tooltip lines show the networks of the coder instead of a frequency.
+
+### Removed
+- The send, receive, both and off modes and the frequency of the wireless transporter, the wrench actions for them and
+  the `/vectrum wireless` command. Existing wireless transporters start as new blocks and have to join a network.
+  The frequency of the coder, its buttons and copy and paste, the wrench action on the coder and
+  `/vectrum frequency` are removed as well; coders choose networks like transporters. Existing coders start without a
+  network and have to join one.
+
+### Added
+- `/vectrum network list | create <public|private> [<name>] | rename | visibility | delete | show | join | leave` for the wireless networks (show, join and leave also work for coders).
+
+### Development
+- Dev runs (`runClient`, `runServer`) include JEI by default, so the recipes can be looked at while testing;
+  `-PruntimeMods=emi` swaps it for EMI, an empty value runs without a recipe viewer.
 
 ### Renamed
+- The wireless port is now the Wireless Transporter (registry id `wireless_transporter`, texture
+  `textures/block/wireless_transporter.png`). Wireless ports of existing worlds are gone.
 - Names of the blocks: Item Pipe, Fluid Pipe, Energy Cable, Redstone Cable, Gas Pipe, Source Pipe, Heat Pipe, Universal
-  Pipe and Network Cable (was Digital Cable); the same names in German. Ids stay (`item_cable`, `digital_cable`, ...).
+  Pipe and Network Cable (was Digital Cable); the same names in German. The registry ids follow the names (`item_pipe`, `fluid_pipe`, `gas_pipe`, `source_pipe`, `heat_pipe`,
+  `universal_pipe`, `network_cable`; `energy_cable` and `redstone_cable` stay), as do the textures of the blocks
+  (`textures/block/item_pipe.png` and so on). Blocks of the old ids in existing worlds are gone.
 
 ### Changed (recipes)
 - New recipes: all cables craft 16 at a time (iron ingot and glass pane on the outside; chest or barrel, bucket, block
@@ -73,7 +121,7 @@ All notable changes to Vectrum. Newest first.
   logged and replaced by the defaults.
 - Item cable: where three or more arms in one plane meet at a core (T piece, cross), a box 1 px larger than the cable is
   drawn around the core, with the texture of the plate front. Other cable types do not have it yet.
-- Item cable texture (test texture `item_cable.png`, 4 animation frames of 32x32 stacked vertically, 20 ticks per
+- Item cable texture (test texture `item_pipe.png`, 4 animation frames of 32x32 stacked vertically, 20 ticks per
   frame, colours blended between the frames): the cable is drawn as a picture seen from the front,
   every face looked at from outside and never mirrored (on the top face north is up, on the bottom face south is up).
   Arms: the arm to the right of the core shows the pixels [11,0]-[15,5] (5 px along the arm), the arm to the left

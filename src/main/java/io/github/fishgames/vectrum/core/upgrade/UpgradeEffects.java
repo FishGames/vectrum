@@ -38,7 +38,7 @@ public final class UpgradeEffects {
         return upgrades.has(UpgradeType.DIMENSION);
     }
 
-    /** Whether two wireless ports can link: same dimension, or both have the dimension upgrade. */
+    /** Whether two wireless transporters can link: same dimension, or both have the dimension upgrade. */
     public static boolean canLink(boolean sameDimension, Upgrades sender, Upgrades receiver) {
         return sameDimension || dimensionUnlocked(sender) && dimensionUnlocked(receiver);
     }

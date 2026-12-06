@@ -18,9 +18,11 @@ public final class VectrumFabricClient implements ClientModInitializer {
         MenuScreens.register(ModMenus.PIPE.get(), PipeScreen::new);
         ProbeClient.init();
         VectrumNet.setClientSender((id, payload) -> ClientPlayNetworking.send(id, payload));
-        ClientPlayNetworking.registerGlobalReceiver(VectrumNet.PROBE_REPLY, (client, handler, buf, responseSender) -> {
-            FriendlyByteBuf copy = new FriendlyByteBuf(buf.copy());
-            client.execute(() -> VectrumNet.receiveOnClient(VectrumNet.PROBE_REPLY, copy));
-        });
+        for (var id : java.util.List.of(VectrumNet.PROBE_REPLY, VectrumNet.NET_PAGE)) {
+            ClientPlayNetworking.registerGlobalReceiver(id, (client, handler, buf, responseSender) -> {
+                FriendlyByteBuf copy = new FriendlyByteBuf(buf.copy());
+                client.execute(() -> VectrumNet.receiveOnClient(id, copy));
+            });
+        }
     }
 }

@@ -28,10 +28,12 @@ import java.util.function.Consumer;
  * Messages between client and server; the loaders provide the transport.
  * <ul>
  *   <li>{@link #FILTER_ID} (client to server): filter entry dropped from a recipe viewer.</li>
- *   <li>{@link #PORT_NAME} and {@link #PORT_PRIORITY} (client to server): name and priority typed into the screen.</li>
- *   <li>{@link #PIPE_VALUE} (client to server): number typed into the pipe screen (field and value).</li>
+ *   <li>{@link #PORT_NAME} and {@link #PORT_PRIORITY} (client to server): name typed and priority clicked in the screen.</li>
+ *   <li>{@link #PIPE_VALUE} (client to server): number clicked in the pipe screen (field and value).</li>
  *   <li>{@link #PROBE} (client to server): block position and hit point of a tooltip mod look.</li>
  *   <li>{@link #PROBE_REPLY} (server to client): position and info lines.</li>
+ *   <li>{@link #NET_QUERY} and {@link #NET_ACTION} (client to server): page and search of the network list, and a
+ *   change of a network; {@link #NET_PAGE} (server to client): one page of the list (see {@link NetworkPages}).</li>
  * </ul>
  */
 public final class VectrumNet {
@@ -41,6 +43,9 @@ public final class VectrumNet {
     public static final ResourceLocation PIPE_VALUE = Vectrum.id("pipe_value");
     public static final ResourceLocation PROBE = Vectrum.id("probe");
     public static final ResourceLocation PROBE_REPLY = Vectrum.id("probe_reply");
+    public static final ResourceLocation NET_QUERY = Vectrum.id("net_query");
+    public static final ResourceLocation NET_ACTION = Vectrum.id("net_action");
+    public static final ResourceLocation NET_PAGE = Vectrum.id("net_page");
 
     /** Longest accepted filter id. */
     private static final int MAX_ID_LENGTH = 256;
@@ -113,16 +118,36 @@ public final class VectrumNet {
         sendToServer(PORT_NAME, payload -> payload.writeUtf(name, PortSettings.MAX_NAME_LENGTH));
     }
 
-    /** Sends the priority typed into the open endpoint screen. */
+    /** Sends the priority clicked in the open endpoint screen. */
     public static void sendPortPriority(int value) {
         sendToServer(PORT_PRIORITY, payload -> payload.writeInt(value));
     }
 
-    /** Sends a number typed into the open pipe screen. */
+    /** Sends a number clicked in the open pipe screen. */
     public static void sendPipeValue(int field, int value) {
         sendToServer(PIPE_VALUE, payload -> {
             payload.writeByte(field);
             payload.writeInt(value);
+        });
+    }
+
+    /** Asks for a page of the network list. */
+    public static void sendNetQuery(int page, String search) {
+        sendToServer(NET_QUERY, payload -> {
+            payload.writeVarInt(page);
+            payload.writeUtf(search, NetworkPages.MAX_SEARCH);
+        });
+    }
+
+    /** Sends a change of a network together with the page that is open, which the answer refreshes. */
+    public static void sendNetAction(int action, int id, String text, boolean flag, int page, String search) {
+        sendToServer(NET_ACTION, payload -> {
+            payload.writeByte(action);
+            payload.writeVarInt(id);
+            payload.writeUtf(text, 64);
+            payload.writeBoolean(flag);
+            payload.writeVarInt(page);
+            payload.writeUtf(search, NetworkPages.MAX_SEARCH);
         });
     }
 
@@ -132,6 +157,11 @@ public final class VectrumNet {
     }
 
     // Server side
+
+    /** Sends a message to a player. */
+    public static void sendToPlayer(ServerPlayer player, ResourceLocation id, FriendlyByteBuf payload) {
+        serverSender.send(player, id, payload);
+    }
 
     /** Called by the loader on the server thread. */
     public static void receiveOnServer(ServerPlayer player, ResourceLocation id, FriendlyByteBuf payload) {
@@ -160,6 +190,16 @@ public final class VectrumNet {
             if (player.containerMenu instanceof PipeMenu menu) {
                 menu.setValue(field, value);
             }
+        } else if (NET_QUERY.equals(id)) {
+            int page = payload.readVarInt();
+            NetworkPages.query(player, page, payload.readUtf(NetworkPages.MAX_SEARCH));
+        } else if (NET_ACTION.equals(id)) {
+            int action = payload.readByte();
+            int network = payload.readVarInt();
+            String text = payload.readUtf(64);
+            boolean flag = payload.readBoolean();
+            int page = payload.readVarInt();
+            NetworkPages.act(player, action, network, text, flag, page, payload.readUtf(NetworkPages.MAX_SEARCH));
         } else if (PROBE.equals(id)) {
             BlockPos pos = payload.readBlockPos();
             Vec3 hit = new Vec3(payload.readDouble(), payload.readDouble(), payload.readDouble());

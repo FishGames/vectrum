@@ -87,7 +87,11 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
     private Button advancedButton;
     private Button backButton;
     private EditBox nameBox;
-    private EditBox priorityBox;
+    private ClickField priorityField;
+    private NetworkPage networkPage;
+    /** Priority shown; follows the player's clicks at once and the server's answer later. */
+    private int priorityValue;
+    private int priorityHold;
     /** Set while the screen itself writes into an edit box, so that this is not sent as an edit by the player. */
     private boolean updatingBoxes;
     private final List<Text> texts = new ArrayList<>();
@@ -157,21 +161,12 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
         });
         addRenderableWidget(nameBox);
 
-        priorityBox = new EditBox(font, leftPos + LEFT + 62, topPos + 72, 60, 12, Component.translatable("gui.vectrum.priority_label"));
-        priorityBox.setMaxLength(5);
-        priorityBox.setFilter(value -> value.matches("-?\\d{0,4}"));
-        priorityBox.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.tip.priority")));
-        priorityBox.setResponder(value -> {
-            if (updatingBoxes) {
-                return;
-            }
-            try {
-                VectrumNet.sendPortPriority(Integer.parseInt(value));
-            } catch (NumberFormatException ignored) {
-                // empty or just a minus sign: nothing to send yet
-            }
-        });
-        addRenderableWidget(priorityBox);
+        priorityField = new ClickField(font, leftPos + LEFT + 62, topPos + 72, 60, 12,
+                Component.translatable("gui.vectrum.priority_label"), this::priorityClicked);
+        priorityField.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.tip.priority")));
+        addRenderableWidget(priorityField);
+        networkPage = new NetworkPage(font);
+        networkPage.create(widget -> addRenderableWidget(widget));
         refreshLayout();
     }
 
@@ -189,8 +184,7 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
             case EndpointMenu.BUTTON_SIDE_PREVIOUS, EndpointMenu.BUTTON_SIDE_NEXT -> "gui.vectrum.tip.side";
             case EndpointMenu.BUTTON_COPY -> "gui.vectrum.tip.copy";
             case EndpointMenu.BUTTON_PASTE -> "gui.vectrum.tip.paste";
-            default -> id >= EndpointMenu.BUTTON_LINK && id < EndpointMenu.BUTTON_LINK + EndpointMenu.TYPE_ORDER.size()
-                    ? "gui.vectrum.tip.link" : null;
+            default -> null;
         };
     }
 
@@ -204,19 +198,37 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
     protected void containerTick() {
         super.containerTick();
         nameBox.tick();
-        priorityBox.tick();
+        networkPage.tick();
+        priorityHold = Math.max(0, priorityHold - 1);
         refreshLayout();
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        Boolean handled = networkPage.keyPressed(keyCode, scanCode, modifiers);
+        if (handled != null) {
+            return handled;
+        }
         // A focused edit box gets the keys first; otherwise the inventory key would close the screen while typing
-        EditBox focused = nameBox.isFocused() ? nameBox : priorityBox.isFocused() ? priorityBox : null;
-        if (focused != null && keyCode != 256) {
-            return focused.keyPressed(keyCode, scanCode, modifiers) || focused.canConsumeInput()
+        if (nameBox.isFocused() && keyCode != 256) {
+            return nameBox.keyPressed(keyCode, scanCode, modifiers) || nameBox.canConsumeInput()
                     || super.keyPressed(keyCode, scanCode, modifiers);
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (networkPage.active() && networkPage.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public void removed() {
+        networkPage.close();
+        super.removed();
     }
 
     // Layout
@@ -253,7 +265,7 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
     }
 
     private void refreshLayout() {
-        if (buttons[0] == null || nameBox == null) {
+        if (buttons[0] == null || nameBox == null || networkPage == null) {
             return;
         }
         for (Button button : buttons) {
@@ -262,10 +274,12 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
         advancedButton.visible = false;
         backButton.visible = false;
         showBox(nameBox, false, 0, 0);
-        showBox(priorityBox, false, 0, 0);
+        priorityField.visible = false;
+        priorityField.active = false;
         texts.clear();
         hots.clear();
         EndpointKind kind = menu.kind();
+        networkPage.setActive(kind == EndpointKind.CODER);
         if (kind != tooltipKind) {
             tooltipKind = kind;
             Component roleTip = Component.translatable(kind == EndpointKind.ENERGY_CABLE
@@ -340,39 +354,9 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
                 text(Component.translatable("gui.vectrum.signal", menu.signal()), LEFT, 57, LEFT_WIDTH, TEXT);
                 copyPaste();
             }
-            case WIRELESS -> {
-                frequencyRow(17);
-                boolean dense = shownTypes() > 4;
-                int top = dense ? 32 : 35;
-                int step = dense ? 15 : 18;
-                int slot = 0;
-                for (int i = 0; i < EndpointMenu.TYPE_ORDER.size(); i++) {
-                    TransportType type = EndpointMenu.TYPE_ORDER.get(i);
-                    if (menu.hasType(type)) {
-                        place(EndpointMenu.BUTTON_LINK + i, LEFT + (slot % 2) * (LEFT_WIDTH / 2 + 1),
-                                top + (slot / 2) * step, LEFT_WIDTH / 2 - 1,
-                                Component.translatable("gui.vectrum.link", typeName(type),
-                                        Component.translatable("gui.vectrum.link." + menu.linkMode(type).id())), true);
-                        slot++;
-                    }
-                }
-                if (dense) {
-                    sideRow(77);
-                    priorityRow(92);
-                    filterRow(107);
-                } else {
-                    sideRow(71);
-                    priorityRow(89);
-                    filterRow(104);
-                }
-                upgradeLabel();
-                typeInfo();
-                copyPaste();
-            }
             case CODER -> {
-                frequencyRow(17);
-                wrapped(Component.translatable("gui.vectrum.coder_hint"), LEFT, 40, LEFT_WIDTH, MUTED);
-                copyPaste();
+                networkPage.place(leftPos + LEFT, topPos + 22, LEFT_WIDTH, leftPos + LEFT + LEFT_WIDTH - 30, topPos + 3);
+                wrapped(Component.translatable("gui.vectrum.coder_hint"), LEFT, 112, LEFT_WIDTH, MUTED);
             }
         }
     }
@@ -380,6 +364,13 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
     /** Whether a control is placed on the advanced page. */
     private boolean anyOnAdvanced() {
         return EndpointMenu.pageHasControls(EndpointMenu.Page.ADVANCED);
+    }
+
+    private void priorityClicked(int direction, int amount) {
+        priorityValue = net.minecraft.util.Mth.clamp(priorityValue + direction * amount, -EndpointMenu.MAX_PRIORITY,
+                EndpointMenu.MAX_PRIORITY);
+        VectrumNet.sendPortPriority(priorityValue);
+        priorityHold = 10;
     }
 
     private void showBox(EditBox box, boolean visible, int x, int y) {
@@ -443,33 +434,17 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
         }
     }
 
-    /** Row with -10, -1, a centered label, +1 and +10. */
-    private void stepRow(int y, int[] ids, Component label) {
-        place(ids[0], LEFT, y, 24, Component.literal("-10"), true);
-        place(ids[1], LEFT + 26, y, 20, Component.literal("-1"), true);
-        place(ids[2], LEFT + LEFT_WIDTH - 46, y, 20, Component.literal("+1"), true);
-        place(ids[3], LEFT + LEFT_WIDTH - 24, y, 24, Component.literal("+10"), true);
-        centered(label, LEFT + LEFT_WIDTH / 2, y + 3, LEFT_WIDTH - 100, TEXT);
-    }
-
-    private void frequencyRow(int y) {
-        stepRow(y, new int[]{EndpointMenu.BUTTON_FREQUENCY + 2, EndpointMenu.BUTTON_FREQUENCY,
-                EndpointMenu.BUTTON_FREQUENCY + 1, EndpointMenu.BUTTON_FREQUENCY + 3},
-                Component.translatable("gui.vectrum.frequency", menu.frequency()));
-    }
-
     /** Label and input field of the priority. */
     private void priorityRow(int y) {
         text(Component.translatable("gui.vectrum.priority_label"), LEFT, y + 2, 56, TEXT);
-        if (!priorityBox.isFocused()) {
-            String shown = Integer.toString(menu.priority());
-            if (!priorityBox.getValue().equals(shown)) {
-                updatingBoxes = true;
-                priorityBox.setValue(shown);
-                updatingBoxes = false;
-            }
+        if (priorityHold == 0) {
+            priorityValue = menu.priority();
         }
-        showBox(priorityBox, true, LEFT + 62, y);
+        priorityField.text(Integer.toString(priorityValue));
+        priorityField.visible = true;
+        priorityField.active = true;
+        priorityField.setX(leftPos + LEFT + 62);
+        priorityField.setY(topPos + y);
     }
 
     private void filterRow(int y) {
@@ -556,9 +531,7 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
             if (TransportType.ITEM.equals(type) && menu.kind() == EndpointKind.CABLE) {
                 tooltip.add(Component.translatable("gui.vectrum.max_types", menu.maxTypes()));
             }
-            if (menu.kind() != EndpointKind.WIRELESS) {
-                tooltip.add(network);
-            }
+            tooltip.add(network);
             hots.add(new Hot(RIGHT, y, RIGHT_WIDTH, dense ? 13 : 31, tooltip));
             y += dense ? 13 : 32;
         }
@@ -603,6 +576,7 @@ public final class EndpointScreen extends AbstractContainerScreen<EndpointMenu> 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
+        networkPage.render(graphics, mouseX, mouseY);
         for (Hot hot : hots) {
             if (inside(mouseX, mouseY, hot.x(), hot.y(), hot.width(), hot.height())) {
                 graphics.renderComponentTooltip(font, hot.tooltip(), mouseX, mouseY);

@@ -1,35 +1,25 @@
 {
-  "parent": "minecraft:recipes/root",
+  "conditions": [
+    {
+      "type": "forge:false"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "vectrum_removed_upgrade"
+      ]
+    }
+  ],
   "criteria": {
-    "has_item_cable": {
-      "conditions": {
-        "items": [
-          {
-            "items": [
-              "vectrum:item_cable"
-            ]
-          }
-        ]
-      },
-      "trigger": "minecraft:inventory_changed"
-    },
-    "has_the_recipe": {
-      "conditions": {
-        "recipe": "vectrum:universal_cable"
-      },
-      "trigger": "minecraft:recipe_unlocked"
+    "never": {
+      "trigger": "minecraft:impossible"
     }
   },
   "requirements": [
     [
-      "has_item_cable",
-      "has_the_recipe"
+      "never"
     ]
-  ],
-  "rewards": {
-    "recipes": [
-      "vectrum:universal_cable"
-    ]
-  },
-  "sends_telemetry_event": false
+  ]
 }

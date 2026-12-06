@@ -64,24 +64,32 @@ public final class Transport {
         RunLimit.start(VectrumConfig.get().runBudgetMicros());
         // Channels that are due now; each channel waits for its own interval after a run
         long now = level.getGameTime();
-        boolean energy = block.transportTypes().contains(TransportType.ENERGY);
+        List<TransportType> types = block.transportTypes();
         LevelNetworks.Gating gating = block.gating();
-        long pull = 0;
-        long push = 0;
+        // Channels to run, per type of the block: pull channels; for energy also push channels
+        long[] masks = new long[types.size()];
+        long due = 0;
         Boolean powered = null;
         for (Direction side : Sides.ALL) {
             Connection connection = block.connection(state, side);
             if (connection != Connection.SOURCE && connection != Connection.TARGET) {
                 continue;
             }
-            EndpointMode defaultRole = block.defaultMode(level, pos.relative(side));
             int channels = UpgradeEffects.channels(networks.upgrades(pos, side));
             for (int channel = 0; channel < channels; channel++) {
-                EndpointMode role = networks.channelRole(pos, side, channel, defaultRole);
+                if (!networks.sideDue(pos, side, channel, now)) {
+                    continue;
+                }
+                TransportType channelType = block.channelType(networks, level, pos, side, channel);
+                EndpointMode role = networks.channelRole(pos, side, channel,
+                        block.defaultMode(level, pos.relative(side), channelType));
+                if (role == EndpointMode.OFF) {
+                    continue;
+                }
                 boolean pulls = role == EndpointMode.SOURCE;
                 // a push channel also takes energy out of its storage
-                boolean pushesEnergy = energy && role == EndpointMode.TARGET;
-                if (!pulls && !pushesEnergy || !networks.sideDue(pos, side, channel, now)) {
+                boolean pushesEnergy = TransportType.ENERGY.equals(channelType) && role == EndpointMode.TARGET;
+                if (!pulls && !pushesEnergy) {
                     continue;
                 }
                 // Redstone control: a channel with a mode other than ignore only runs while the signal allows it
@@ -95,22 +103,18 @@ public final class Transport {
                     }
                 }
                 long bit = 1L << PortKey.index(side.get3DDataValue(), channel);
-                if (pulls) {
-                    pull |= bit;
-                } else {
-                    push |= bit;
-                }
+                masks[types.indexOf(channelType)] |= bit;
+                due |= bit;
             }
         }
-        long due = pull | push;
         if (due == 0) {
             return 0;
         }
         long moved = 0;
-        for (TransportType type : block.transportTypes()) {
-            if (type.behavior() == TransportType.Behavior.QUANTITY) {
-                moved += run(level, networks, type, pos, block, gating,
-                        TransportType.ENERGY.equals(type) ? due : pull);
+        for (int i = 0; i < types.size(); i++) {
+            TransportType type = types.get(i);
+            if (masks[i] != 0 && type.behavior() == TransportType.Behavior.QUANTITY) {
+                moved += run(level, networks, type, pos, block, gating, masks[i]);
             }
         }
         for (Direction side : Sides.ALL) {

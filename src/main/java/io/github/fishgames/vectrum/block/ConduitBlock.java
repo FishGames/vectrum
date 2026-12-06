@@ -16,6 +16,7 @@ import io.github.fishgames.vectrum.transfer.Port;
 import io.github.fishgames.vectrum.transfer.Ports;
 import io.github.fishgames.vectrum.transfer.RedstonePorts;
 import io.github.fishgames.vectrum.world.LevelNetworks;
+import io.github.fishgames.vectrum.world.WirelessRegistry;
 import io.github.fishgames.vectrum.world.Sides;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -55,7 +56,7 @@ import java.util.concurrent.ConcurrentMap;
  *   <li>Sources tick through scheduled block ticks.</li>
  * </ul>
  */
-public abstract class ConduitBlock extends Block implements NetworkBlock {
+public abstract class ConduitBlock extends Block implements NetworkBlock, ChannelBlock {
     public static final EnumProperty<Connection> DOWN = EnumProperty.create("down", Connection.class);
     public static final EnumProperty<Connection> UP = EnumProperty.create("up", Connection.class);
     public static final EnumProperty<Connection> NORTH = EnumProperty.create("north", Connection.class);
@@ -89,7 +90,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
 
     /**
      * @param expandedSelection placement/interaction shape used while the player holds the wrench, a cable, a coder
-     *                          or a wireless port ({@link #isExpandTrigger}); {@code null} keeps {@code selection}
+     *                          or a wireless transporter ({@link #isExpandTrigger}); {@code null} keeps {@code selection}
      *                          fixed regardless of the held item.
      */
     protected ConduitBlock(List<TransportType> types, Properties properties, ShapeSpec selection, ShapeSpec collision,
@@ -123,11 +124,43 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
     }
 
     /**
-     * Whether the block works with channels: single-type quantity cables. Their settings are per channel, with the
-     * smart upgrade unlocking filter, access side, redstone and distribution mode.
+     * Whether the block works with channels: quantity cables, single-type or universal. Their settings are per
+     * channel, with the smart upgrade unlocking filter, access side, redstone and distribution mode. On a block
+     * with several types each channel has its own type, see {@link #channelType}.
      */
     public boolean channels() {
-        return acceptsUpgrades() && types.size() == 1;
+        return acceptsUpgrades();
+    }
+
+    /** Whether a channel of the block can be set to one of several transport types. */
+    public boolean hasTypeChoice() {
+        return channels() && types.size() > 1;
+    }
+
+    /**
+     * Transport type of a channel: on a single-type block that type, otherwise the chosen type, or when none is
+     * chosen the first type the storage next to the side offers (the first type of the block when it offers none).
+     */
+    public TransportType channelType(LevelNetworks networks, Level level, BlockPos pos, Direction side, int channel) {
+        if (types.size() == 1) {
+            return types.get(0);
+        }
+        String chosen = networks.settings(pos, side, channel).type();
+        for (TransportType type : types) {
+            if (type.id().equals(chosen)) {
+                return type;
+            }
+        }
+        BlockPos neighbour = pos.relative(side);
+        if (level.hasChunkAt(neighbour)) {
+            Direction face = LevelNetworks.accessFace(networks.effectiveSettings(pos, side, channel, gating()), side);
+            for (TransportType type : types) {
+                if (Ports.find(type, level, neighbour, face) != null) {
+                    return type;
+                }
+            }
+        }
+        return types.get(0);
     }
 
     /** The unlock rules of the block's settings. */
@@ -248,29 +281,16 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
      * Node kind in the network of {@code type}.
      * <ul>
      *   <li>{@code alwaysActive()}: endpoint.</li>
-     *   <li>Single-type block: endpoint with any input/output side, otherwise cable.</li>
-     *   <li>Multi-type block: endpoint when an input/output side faces a port of {@code type}
-     *       (or an unloaded chunk), otherwise cable.</li>
+     *   <li>Otherwise: endpoint with any input/output side, otherwise cable; the channels of a multi-type block
+     *       each carry one type.</li>
      * </ul>
      */
     public NodeKind nodeKind(Level level, BlockPos pos, BlockState state, TransportType type) {
         if (alwaysActive()) {
             return NodeKind.ENDPOINT;
         }
-        if (types.size() == 1) {
-            return portMask(state) != 0 ? NodeKind.ENDPOINT : NodeKind.CABLE;
-        }
-        for (Direction side : Sides.ALL) {
-            Connection connection = connection(state, side);
-            if (connection != Connection.SOURCE && connection != Connection.TARGET) {
-                continue;
-            }
-            BlockPos neighbour = pos.relative(side);
-            if (!level.hasChunkAt(neighbour) || Ports.find(type, level, neighbour, side.getOpposite()) != null) {
-                return NodeKind.ENDPOINT;
-            }
-        }
-        return NodeKind.CABLE;
+        // The channels decide which type a side carries, so any port side makes the block an endpoint
+        return portMask(state) != 0 ? NodeKind.ENDPOINT : NodeKind.CABLE;
     }
 
     /**
@@ -333,6 +353,11 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
      * </ul>
      */
     public EndpointMode defaultMode(Level level, BlockPos neighbour) {
+        return defaultMode(level, neighbour, types.get(0));
+    }
+
+    /** Default role of a channel that carries {@code type}: push (for energy: push and pull). */
+    public EndpointMode defaultMode(Level level, BlockPos neighbour, TransportType type) {
         if (signal) {
             BlockState state = level.getBlockState(neighbour);
             if (state.isSignalSource()) {
@@ -340,12 +365,17 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
             }
             return RedstonePorts.processesSignal(state) ? EndpointMode.TARGET : EndpointMode.OFF;
         }
-        return directionless() ? EndpointMode.TARGET : EndpointMode.DEFAULT;
+        return EndpointMode.DEFAULT;
     }
 
     /** Chosen role of the side, or the default role. */
     public EndpointMode effectiveMode(LevelNetworks networks, Level level, BlockPos pos, Direction side) {
-        return networks.sideMode(pos, side, defaultMode(level, pos.relative(side)));
+        BlockPos neighbour = pos.relative(side);
+        if (!hasTypeChoice()) {
+            return networks.sideMode(pos, side, defaultMode(level, neighbour));
+        }
+        return networks.sideModeBy(pos, side,
+                channel -> defaultMode(level, neighbour, channelType(networks, level, pos, side, channel)));
     }
 
     // State computation
@@ -505,7 +535,9 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
                 networks.remove(type, pos);
                 networks.clearThroughput(type, pos);
             }
-            networks.clearFrequency(pos);
+            if (this instanceof CoderBlock) {
+                WirelessRegistry.get(server).unregister(server, pos);
+            }
             networks.clearSevered(pos);
             networks.clearSettings(pos);
             networks.setSignalOutput(pos, 0);
@@ -778,18 +810,18 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
     private static List<Item> expandTriggerItems() {
         List<Item> items = expandTriggerItems;
         if (items == null) {
-            List<Item> built = new ArrayList<>(List.of(ModItems.WRENCH.get(), ModItems.ITEM_CABLE.get(),
-                    ModItems.FLUID_CABLE.get(), ModItems.ENERGY_CABLE.get(), ModItems.REDSTONE_CABLE.get(),
-                    ModItems.UNIVERSAL_CABLE.get(), ModItems.DIGITAL_CABLE.get(), ModItems.CODER.get(),
-                    ModItems.WIRELESS_PORT.get()));
-            if (ModItems.GAS_CABLE != null) {
-                built.add(ModItems.GAS_CABLE.get());
+            List<Item> built = new ArrayList<>(List.of(ModItems.WRENCH.get(), ModItems.ITEM_PIPE.get(),
+                    ModItems.FLUID_PIPE.get(), ModItems.ENERGY_CABLE.get(), ModItems.REDSTONE_CABLE.get(),
+                    ModItems.UNIVERSAL_PIPE.get(), ModItems.NETWORK_CABLE.get(), ModItems.CODER.get(),
+                    ModItems.WIRELESS_TRANSPORTER.get()));
+            if (ModItems.GAS_PIPE != null) {
+                built.add(ModItems.GAS_PIPE.get());
             }
-            if (ModItems.SOURCE_CABLE != null) {
-                built.add(ModItems.SOURCE_CABLE.get());
+            if (ModItems.SOURCE_PIPE != null) {
+                built.add(ModItems.SOURCE_PIPE.get());
             }
-            if (ModItems.HEAT_CABLE != null) {
-                built.add(ModItems.HEAT_CABLE.get());
+            if (ModItems.HEAT_PIPE != null) {
+                built.add(ModItems.HEAT_PIPE.get());
             }
             items = List.copyOf(built);
             expandTriggerItems = items;
@@ -797,7 +829,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
         return items;
     }
 
-    /** Whether the clicking entity holds the wrench, a cable, a coder or a wireless port. */
+    /** Whether the clicking entity holds the wrench, a cable, a coder or a wireless transporter. */
     private static boolean isExpandTrigger(CollisionContext context) {
         for (Item item : expandTriggerItems()) {
             if (context.isHoldingItem(item)) {
@@ -812,7 +844,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock {
      * wrench, and targeting through or against this block while placing or breaking something else.
      * <ul>
      *   <li>No {@link #expandedSelectionSpec} (universal pipe, item endpoint): always {@link #selectionSpec}.</li>
-     *   <li>Otherwise: {@link #expandedSelectionSpec} while the wrench, a cable, a coder or a wireless port is held
+     *   <li>Otherwise: {@link #expandedSelectionSpec} while the wrench, a cable, a coder or a wireless transporter is held
      *       ({@link #isExpandTrigger}), so the network stays easy to extend; {@link #selectionSpec} (matching the
      *       rendered model) the rest of the time, so an empty hand or an unrelated item can click past the cable.</li>
      * </ul>

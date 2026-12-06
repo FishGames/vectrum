@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Info lines of looked-at blocks for tooltip mods on the client.
+ * Info lines of looked-at blocks for tooltip mods on the client; also receives the pages of the network list.
  * <ul>
  *   <li>Asks the server at most every {@link #REFRESH} ms per block.</li>
  *   <li>Keeps the last reply per block for {@link #EXPIRY} ms.</li>
@@ -42,6 +42,8 @@ public final class ProbeClient {
         if (VectrumNet.PROBE_REPLY.equals(id)) {
             BlockPos pos = payload.readBlockPos();
             REPLIES.put(pos.asLong(), new Reply(VectrumNet.readReply(payload), Util.getMillis()));
+        } else if (VectrumNet.NET_PAGE.equals(id)) {
+            NetworkPage.receive(payload);
         }
     }
 

@@ -33,7 +33,6 @@ import io.github.fishgames.vectrum.core.transport.TransportType;
 import io.github.fishgames.vectrum.logistics.Filters;
 import io.github.fishgames.vectrum.logistics.Target;
 import io.github.fishgames.vectrum.logistics.TransportDefaults;
-import io.github.fishgames.vectrum.transfer.Ports;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -41,7 +40,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -58,11 +56,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Per-dimension network state ({@code data/vectrum_networks.dat}): node graphs per layer, endpoint modes, coder
- * frequencies, signal outputs, throughput limits, port settings, round-robin pointers, upgrades, target caches and
+ * wireless networks (held by {@link WirelessRegistry}), signal outputs, throughput limits, port settings, round-robin pointers, upgrades, target caches and
  * back-off state. Bridges the core ({@link NetworkGraph}) and Minecraft.
  * <ul>
  * <li>Caches are kept per layer and cleared when that layer changes; changes of the digital layer clear all layers.</li>
- * <li>Receiver lists of wireless ports span dimensions; they are checked against {@link #stamp()}.</li>
+ * <li>Receiver lists of wireless transporters span dimensions; they are checked against {@link #stamp()}.</li>
  * </ul>
  */
 public final class LevelNetworks extends SavedData {
@@ -88,6 +86,7 @@ public final class LevelNetworks extends SavedData {
     private static final String TAG_ACCESS = "access";
     private static final String TAG_QUANTITY = "quantity";
     private static final String TAG_DELAY = "delay";
+    private static final String TAG_TYPE = "type";
     private static final String TAG_PRIORITY = "priority";
     private static final String TAG_MODE = "mode";
     private static final String TAG_REDSTONE = "redstone";
@@ -100,7 +99,6 @@ public final class LevelNetworks extends SavedData {
     private static final String TAG_UPGRADES = "upgrades";
     private static final String TAG_COUNTS = "counts";
     private static final String TAG_SLOT = "slot";
-    private static final String TAG_FREQUENCIES = "frequencies";
     private static final String TAG_SEVERED = "severed";
     private static final byte UNSET_MODE = -1;
     private static final int ENDPOINT_FLAG = 0x40;
@@ -115,7 +113,7 @@ public final class LevelNetworks extends SavedData {
 
     /** Which upgrades unlock which settings of a port. */
     public enum Gating {
-        /** Nothing is locked (universal pipe, wireless port). */
+        /** Nothing is locked (universal pipe, wireless transporter). */
         FREE,
         /** Filter, redstone, distribution mode and access side need the smart upgrade (channel cables). */
         CHANNEL
@@ -132,8 +130,6 @@ public final class LevelNetworks extends SavedData {
     /** Roles of the port sides of saves that kept them apart from the settings; moved into the settings on load. */
     private final Map<Long, EndpointMode[]> legacyModes = new HashMap<>();
 
-    /** Coder frequencies (non-zero only). Key: BlockPos.asLong(). */
-    private final Map<Long, Integer> frequencies = new HashMap<>();
 
     /** Manually severed link sides, as a bit mask (non-zero only). Key: BlockPos.asLong(). */
     private final Map<Long, Integer> severed = new HashMap<>();
@@ -238,6 +234,18 @@ public final class LevelNetworks extends SavedData {
         final PortSettings[][] effective = new PortSettings[Gating.values().length][PORTS];
         /** Filters reduced to one transport type, by type id, {@link Gating} and side and channel. */
         Map<String, ResourceFilter[]> typed;
+
+        /** Wireless transporters have no throughput upgrades: the wireless interval and unlimited item types. */
+        void wireless() {
+            for (int side = 0; side < SIDES; side++) {
+                interval[side] = VectrumConfig.get().wirelessInterval();
+                maxTypes[side] = Integer.MAX_VALUE;
+            }
+            unlimited = true;
+        }
+
+        /** Whether the block is a wireless transporter. */
+        boolean unlimited;
 
         SourceInfo(UpgradeTable table, BlockCoord coord) {
             for (int slot = 0; slot < UpgradeTable.SLOTS; slot++) {
@@ -371,17 +379,22 @@ public final class LevelNetworks extends SavedData {
      * off.
      */
     public EndpointMode sideMode(BlockPos pos, Direction side, EndpointMode defaultRole) {
+        return sideModeBy(pos, side, channel -> defaultRole);
+    }
+
+    /** As {@link #sideMode(BlockPos, Direction, EndpointMode)}, with the default role depending on the channel. */
+    public EndpointMode sideModeBy(BlockPos pos, Direction side, java.util.function.IntFunction<EndpointMode> defaults) {
         BlockCoord coord = coord(pos);
         int sideIndex = side.get3DDataValue();
         if (!settings.hasSide(coord, sideIndex)) {
-            return defaultRole;
+            return defaults.apply(0);
         }
         int count = UpgradeEffects.channels(upgrades(pos, side));
         boolean push = false;
         for (int channel = 0; channel < count; channel++) {
             EndpointMode role = roleOf(settings.get(new PortKey(coord,
                     io.github.fishgames.vectrum.core.network.Direction.VALUES[sideIndex], channel)), channel,
-                    defaultRole);
+                    defaults.apply(channel));
             if (role == EndpointMode.SOURCE) {
                 return EndpointMode.SOURCE;
             }
@@ -401,29 +414,11 @@ public final class LevelNetworks extends SavedData {
         setSettings(pos, side, 0, updated);
     }
 
-    // Coder frequencies
+    // Coder networks
 
-    /** Frequency of this coder (default 0). */
-    public int frequency(BlockPos pos) {
-        return frequencies.getOrDefault(pos.asLong(), 0);
-    }
-
-    public void setFrequency(BlockPos pos, int frequency) {
-        int before = frequency(pos);
-        if (frequency <= 0) {
-            frequencies.remove(pos.asLong());
-        } else {
-            frequencies.put(pos.asLong(), frequency);
-        }
-        if (before != Math.max(0, frequency)) {
-            changedAll();
-        }
-    }
-
-    public void clearFrequency(BlockPos pos) {
-        if (frequencies.remove(pos.asLong()) != null) {
-            changedAll();
-        }
+    /** Drops every cached coupling of this dimension; called when the wireless networks of a coder change. */
+    public void coderNetworksChanged() {
+        changedAll();
     }
 
     // Manually severed link sides
@@ -544,7 +539,7 @@ public final class LevelNetworks extends SavedData {
         return source(pos).upgrades[side.get3DDataValue()];
     }
 
-    /** Upgrades of a device that has no sides of its own (wireless port). */
+    /** Upgrades of a device that has no sides of its own (wireless transporter). */
     public Upgrades blockUpgrades(BlockPos pos) {
         return source(pos).upgrades[UpgradeTable.BLOCK];
     }
@@ -579,11 +574,31 @@ public final class LevelNetworks extends SavedData {
         return taken;
     }
 
+    /** Positions of wireless transporters: no throughput limit, no item type limit, the wireless interval. */
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet wirelessBlocks = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+
+    /** Tells the store that the block at {@code pos} is a wireless transporter (not saved; the block says so again). */
+    public void markWireless(BlockPos pos) {
+        if (wirelessBlocks.add(pos.asLong())) {
+            sources.remove(pos.asLong());
+        }
+    }
+
+    /** The block at {@code pos} is no wireless transporter any more. */
+    public void unmarkWireless(BlockPos pos) {
+        if (wirelessBlocks.remove(pos.asLong())) {
+            sources.remove(pos.asLong());
+        }
+    }
+
     private SourceInfo source(BlockPos pos) {
         long key = pos.asLong();
         SourceInfo info = sources.get(key);
         if (info == null) {
             info = new SourceInfo(upgrades, coord(pos));
+            if (wirelessBlocks.contains(key)) {
+                info.wireless();
+            }
             sources.put(key, info);
         }
         return info;
@@ -663,7 +678,7 @@ public final class LevelNetworks extends SavedData {
         return at > now ? (int) Math.min(at - now, Integer.MAX_VALUE) : 0;
     }
 
-    /** Effective settings of channel 0 of a block whose settings need no upgrade (universal pipe, wireless port). */
+    /** Effective settings of channel 0 of a block whose settings need no upgrade (universal pipe, wireless transporter). */
     public PortSettings effectiveSettings(BlockPos pos, Direction side) {
         return effectiveSettings(pos, side, 0, Gating.FREE);
     }
@@ -1087,6 +1102,9 @@ public final class LevelNetworks extends SavedData {
 
     /** Throughput limit of a port side: the manual value of its block, otherwise the base limit times the upgrade factor. */
     public long throughput(TransportType type, BlockPos pos, Direction side) {
+        if (source(pos).unlimited) {
+            return WirelessBlock.UNLIMITED;
+        }
         return throughput(type, pos, source(pos).upgrades[side.get3DDataValue()]);
     }
 
@@ -1097,7 +1115,7 @@ public final class LevelNetworks extends SavedData {
         return chosen > 0 ? Math.min(limit, chosen) : limit;
     }
 
-    /** Throughput limit of a device without sides (wireless port) or of the block as such. */
+    /** Throughput limit of a device without sides (wireless transporter) or of the block as such. */
     public long throughput(TransportType type, BlockPos pos) {
         return throughput(type, pos, source(pos).upgrades[UpgradeTable.BLOCK]);
     }
@@ -1170,7 +1188,7 @@ public final class LevelNetworks extends SavedData {
         }
     }
 
-    /** A change that can reach several layers (coder frequencies). */
+    /** A change that can reach several layers (coder networks). */
     private void changedAll() {
         setDirty();
         stamp++;
@@ -1271,7 +1289,7 @@ public final class LevelNetworks extends SavedData {
      * <li>1. non-quantity types: {@link #targets}</li>
      * <li>2. cache lookup by network id</li>
      * <li>3. coupled targets (own network and coder partners)</li>
-     * <li>4. per sending wireless port in these networks: receivers of its frequency</li>
+     * <li>4. per sending wireless transporter in these networks: receivers of its networks</li>
      * <li>5. duplicates removed; validity is the minimum over all parts</li>
      * </ul>
      */
@@ -1312,18 +1330,18 @@ public final class LevelNetworks extends SavedData {
             }
             endpoints.sort((a, b) -> Long.compare(a.asLong(), b.asLong()));
             for (BlockPos pos : endpoints) {
-                if (!level.hasChunkAt(pos) || !(level.getBlockState(pos).getBlock() instanceof WirelessBlock)) {
+                if (!level.hasChunkAt(pos) || !(level.getBlockState(pos).getBlock() instanceof WirelessBlock transporter)) {
                     continue;
                 }
                 wirelessUsed = true;
                 if (wireless == null) {
                     wireless = WirelessRegistry.get(level);
                 }
-                if (!wireless.mode(level, pos, type).sends()) {
+                if (!transporter.cableChannel(this, level, pos, type, EndpointMode.SOURCE)) {
                     continue;
                 }
                 WirelessRegistry.Receivers receivers = wireless.receivers(level.getServer(), type,
-                        wireless.frequency(level, pos), level, blockUpgrades(pos));
+                        wireless.networksOf(level, pos), level, blockUpgrades(pos));
                 all.addAll(receivers.targets());
                 if (!receivers.complete()) {
                     validUntil = Math.min(validUntil, now + INCOMPLETE_LIFETIME);
@@ -1339,7 +1357,7 @@ public final class LevelNetworks extends SavedData {
      * Transport networks of the same type coupled to {@code network} through coders.
      * <ul>
      * <li>1. collect coder endpoints of the network in loaded chunks, sorted by position</li>
-     * <li>2. per digital network (visited once): list all coders with frequency and transport network id</li>
+     * <li>2. per digital network (visited once): list all coders with their wireless networks and transport network id</li>
      * <li>3. resolve partner coders via {@link CoderLinks#partners} to their transport networks</li>
      * </ul>
      */
@@ -1360,10 +1378,12 @@ public final class LevelNetworks extends SavedData {
                 continue;
             }
             List<CoderLinks.Coder> coders = new ArrayList<>();
+            WirelessRegistry wireless = WirelessRegistry.get(level);
             for (BlockCoord coord : digital.endpointPositions()) {
                 BlockPos other = toPos(coord);
                 Network transport = registry.networkAt(type.id(), coord);
-                coders.add(new CoderLinks.Coder(other.asLong(), frequency(other), transport == null ? -1 : transport.id()));
+                coders.add(new CoderLinks.Coder(other.asLong(), wireless.networksOf(level, other),
+                        transport == null ? -1 : transport.id()));
             }
             for (CoderLinks.Coder partner : CoderLinks.partners(network.id(), coders)) {
                 Network found = registry.networkAt(type.id(), coord(BlockPos.of(partner.pos())));
@@ -1407,16 +1427,17 @@ public final class LevelNetworks extends SavedData {
         return count;
     }
 
-    /** Sorted distinct frequencies of all coders in the digital network of this block. */
-    public List<Integer> digitalFrequencies(BlockPos pos) {
+    /** Sorted distinct wireless networks of all coders in the digital network of this block. */
+    public java.util.Set<Integer> digitalNetworks(ServerLevel level, BlockPos pos) {
         Network digital = registry.networkAt(TransportType.DIGITAL.id(), coord(pos));
         java.util.TreeSet<Integer> result = new java.util.TreeSet<>();
         if (digital != null) {
+            WirelessRegistry wireless = WirelessRegistry.get(level);
             for (BlockCoord coord : digital.endpointPositions()) {
-                result.add(frequency(toPos(coord)));
+                result.addAll(wireless.networksOf(level, toPos(coord)));
             }
         }
-        return new ArrayList<>(result);
+        return result;
     }
 
     /**
@@ -1449,14 +1470,11 @@ public final class LevelNetworks extends SavedData {
                 if (connection != Connection.SOURCE && connection != Connection.TARGET) {
                     continue;
                 }
-                if (conduit.transportTypes().size() > 1
-                        && !hasPort(level, type, pos.relative(side), side.getOpposite())) {
-                    continue;
-                }
-                EndpointMode defaultRole = conduit.defaultMode(level, pos.relative(side));
                 int channels = UpgradeEffects.channels(upgrades(pos, side));
                 for (int channel = 0; channel < channels; channel++) {
-                    if (channelRole(pos, side, channel, defaultRole) != EndpointMode.TARGET) {
+                    if (!type.equals(conduit.channelType(this, level, pos, side, channel))
+                            || channelRole(pos, side, channel, conduit.defaultMode(level, pos.relative(side), type))
+                            != EndpointMode.TARGET) {
                         continue;
                     }
                     PortSettings effective = effectiveSettings(pos, side, channel, conduit.gating());
@@ -1472,10 +1490,6 @@ public final class LevelNetworks extends SavedData {
     public static Direction accessFace(PortSettings settings, Direction side) {
         return settings.access() == PortSettings.AUTO_ACCESS ? side.getOpposite() : Direction.from3DDataValue(
                 settings.access());
-    }
-
-    private static boolean hasPort(ServerLevel level, TransportType type, BlockPos neighbour, Direction neighbourSide) {
-        return level.hasChunkAt(neighbour) && Ports.find(type, level, neighbour, neighbourSide) != null;
     }
 
     /**
@@ -1498,14 +1512,13 @@ public final class LevelNetworks extends SavedData {
                     if (connection != Connection.SOURCE && connection != Connection.TARGET) {
                         continue;
                     }
-                    if (conduit.transportTypes().size() > 1
-                            && !hasPort(level, type, pos.relative(side), side.getOpposite())) {
-                        continue;
-                    }
-                    EndpointMode defaultRole = conduit.defaultMode(level, pos.relative(side));
                     int channels = UpgradeEffects.channels(upgrades(pos, side));
                     for (int channel = 0; channel < channels; channel++) {
-                        EndpointMode role = channelRole(pos, side, channel, defaultRole);
+                        if (!type.equals(conduit.channelType(this, level, pos, side, channel))) {
+                            continue;
+                        }
+                        EndpointMode role = channelRole(pos, side, channel,
+                                conduit.defaultMode(level, pos.relative(side), type));
                         if (TransportType.ENERGY.equals(type) && role == EndpointMode.TARGET) {
                             sources++; // a push side also takes energy out of its storage
                             targets++;
@@ -1532,8 +1545,7 @@ public final class LevelNetworks extends SavedData {
      * <li>{@code settings}: per port key, side, priority, mode, blacklist flag, filter ids</li>
      * <li>{@code pointers}: per port key, side, round-robin value</li>
      * <li>{@code upgrades}: per block, upgrade counts</li>
-     * <li>{@code frequencies}: per coder, frequency</li>
-     * <li>{@code severed}: per block, manually severed side mask</li>
+         * <li>{@code severed}: per block, manually severed side mask</li>
      * </ul>
      * Signal outputs, back-off state and caches are not written.
      */
@@ -1597,6 +1609,9 @@ public final class LevelNetworks extends SavedData {
             item.putByte(TAG_ACCESS, (byte) value.access());
             item.putLong(TAG_QUANTITY, value.quantity());
             item.putInt(TAG_DELAY, value.delay());
+            if (!value.type().isEmpty()) {
+                item.putString(TAG_TYPE, value.type());
+            }
             item.putInt(TAG_PRIORITY, value.priority());
             item.putString(TAG_MODE, value.mode().id());
             item.putString(TAG_REDSTONE, value.redstone().id());
@@ -1640,15 +1655,6 @@ public final class LevelNetworks extends SavedData {
             }
         }
         tag.put(TAG_UPGRADES, savedUpgrades);
-
-        ListTag savedFrequencies = new ListTag();
-        for (Map.Entry<Long, Integer> entry : frequencies.entrySet()) {
-            CompoundTag item = new CompoundTag();
-            item.putLong(TAG_POS, entry.getKey());
-            item.putInt(TAG_VALUE, entry.getValue());
-            savedFrequencies.add(item);
-        }
-        tag.put(TAG_FREQUENCIES, savedFrequencies);
 
         ListTag savedSevered = new ListTag();
         for (Map.Entry<Long, Integer> entry : severed.entrySet()) {
@@ -1747,7 +1753,7 @@ public final class LevelNetworks extends SavedData {
      * <li>2. ports: restore side roles; drop all-unset entries</li>
      * <li>3. limits: restore non-negative manual limits</li>
      * <li>4. settings: restore priority, mode (default when unknown) and filter; skip invalid sides</li>
-     * <li>5. pointers, upgrades, frequencies (positive only): restore</li>
+     * <li>5. pointers, upgrades: restore</li>
      * </ul>
      */
     private static LevelNetworks load(String dimension, CompoundTag tag) {
@@ -1818,7 +1824,7 @@ public final class LevelNetworks extends SavedData {
                     item.contains(TAG_ENABLED) ? item.getBoolean(TAG_ENABLED) : null,
                     ChannelRole.byId(item.getString(TAG_ROLE)),
                     item.contains(TAG_ACCESS) ? item.getByte(TAG_ACCESS) : PortSettings.AUTO_ACCESS,
-                    item.getLong(TAG_QUANTITY), item.getInt(TAG_DELAY)));
+                    item.getLong(TAG_QUANTITY), item.getInt(TAG_DELAY), item.getString(TAG_TYPE)));
         }
         ListTag savedPointers = tag.getList(TAG_POINTERS, Tag.TAG_COMPOUND);
         for (int i = 0; i < savedPointers.size(); i++) {
@@ -1835,13 +1841,6 @@ public final class LevelNetworks extends SavedData {
             if (slot >= 0 && slot < UpgradeTable.SLOTS) {
                 networks.upgrades.set(networks.coord(BlockPos.of(item.getLong(TAG_POS))), slot,
                         Upgrades.of(item.getIntArray(TAG_COUNTS)));
-            }
-        }
-        ListTag savedFrequencies = tag.getList(TAG_FREQUENCIES, Tag.TAG_COMPOUND);
-        for (int i = 0; i < savedFrequencies.size(); i++) {
-            CompoundTag item = savedFrequencies.getCompound(i);
-            if (item.getInt(TAG_VALUE) > 0) {
-                networks.frequencies.put(item.getLong(TAG_POS), item.getInt(TAG_VALUE));
             }
         }
         ListTag savedSevered = tag.getList(TAG_SEVERED, Tag.TAG_COMPOUND);

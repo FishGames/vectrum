@@ -3,40 +3,87 @@ package io.github.fishgames.vectrum.core.wireless;
 import io.github.fishgames.vectrum.core.network.BlockCoord;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.UUID;
 
-/** Wireless ports of a world (all dimensions) with frequency and mode per transport type, indexed by frequency. */
+/**
+ * Wireless networks and the blocks that belong to them (wireless transporters and coders, all dimensions).
+ * <ul>
+ *   <li>A network has a number, a name (not unique), an owner and a visibility: private (only its owner sees and joins
+ *   it) or public.</li>
+ *   <li>A block belongs to any number of networks; two transporters reach each other when they share one, and two
+ *   coders of one digital network couple their cable networks when they share one.</li>
+ * </ul>
+ */
 public final class WirelessTable {
     private static final Comparator<BlockCoord> ORDER = Comparator
             .comparing(BlockCoord::dimension).thenComparingInt(BlockCoord::x).thenComparingInt(BlockCoord::y)
             .thenComparingInt(BlockCoord::z);
 
-    /** Frequency and non-default modes of a wireless port. */
-    public static final class Entry {
-        private int frequency;
-        private final Map<String, LinkMode> modes = new TreeMap<>();
+    /** What a network connects: wireless transporters, or the coders of digital networks. A block only sees its kind. */
+    public enum Kind {
+        TRANSPORTER,
+        CODER;
 
-        public int frequency() {
-            return frequency;
-        }
-
-        public LinkMode mode(String typeId) {
-            return modes.getOrDefault(typeId, LinkMode.DEFAULT);
-        }
-
-        /** Non-default modes (type id to mode). */
-        public Map<String, LinkMode> customModes() {
-            return Collections.unmodifiableMap(modes);
+        public static Kind byOrdinal(int ordinal) {
+            Kind[] values = values();
+            return ordinal >= 0 && ordinal < values.length ? values[ordinal] : TRANSPORTER;
         }
     }
 
-    private final Map<BlockCoord, Entry> entries = new HashMap<>();
-    private final Map<Integer, List<BlockCoord>> byFrequency = new HashMap<>();
+    /** Longest network name. */
+    public static final int MAX_NAME_LENGTH = 32;
+
+    /**
+     * A wireless network.
+     *
+     * @param ownerName name of the owner when the network was created or last renamed by the owner (display only)
+     * @param name      free text, may be empty and may repeat; the number tells networks apart
+     */
+    public record Network(int id, UUID owner, String ownerName, String name, boolean isPublic, Kind kind) {
+        /** Whether the player may see and join the network. */
+        public boolean visibleTo(UUID player) {
+            return isPublic || owner.equals(player);
+        }
+
+        /** The name, or the number when no name is set. */
+        public String displayName() {
+            return name.isEmpty() ? "#" + id : name;
+        }
+
+        public Network withName(String newName) {
+            return new Network(id, owner, ownerName, clean(newName), isPublic, kind);
+        }
+
+        public Network withPublic(boolean value) {
+            return new Network(id, owner, ownerName, name, value, kind);
+        }
+    }
+
+    /** Whether the player may rename, hide or delete the network: its owner, or an operator. */
+    public static boolean mayEdit(Network network, UUID player, boolean operator) {
+        return network != null && (operator || network.owner().equals(player));
+    }
+
+    /** Trims the name and cuts it to {@link #MAX_NAME_LENGTH}. */
+    public static String clean(String name) {
+        String trimmed = name == null ? "" : name.strip();
+        return trimmed.length() > MAX_NAME_LENGTH ? trimmed.substring(0, MAX_NAME_LENGTH).strip() : trimmed;
+    }
+
+    private final Map<BlockCoord, Set<Integer>> entries = new HashMap<>();
+    private final Map<Integer, List<BlockCoord>> byNetwork = new HashMap<>();
+    private final Map<Integer, Network> networks = new TreeMap<>();
+    private int nextId = 1;
     private long version;
 
     /** Change counter. */
@@ -52,97 +99,82 @@ public final class WirelessTable {
         return entries.size();
     }
 
-    /** Registers a port with frequency 0 and default modes; no-op when present. */
+    // Transporters
+
+    /** Registers a transporter that belongs to no network; no-op when present. */
     public boolean register(BlockCoord pos) {
         if (entries.containsKey(pos)) {
             return false;
         }
-        entries.put(pos, new Entry());
-        index(0, pos);
+        entries.put(pos, new TreeSet<>());
         version++;
         return true;
     }
 
-    /** Registers a port with the given frequency and modes, replacing an existing entry. */
-    public void restore(BlockCoord pos, int frequency, Map<String, LinkMode> modes) {
+    /** Registers a transporter with the given networks, replacing an existing entry; unknown networks are dropped. */
+    public void restore(BlockCoord pos, Collection<Integer> selected) {
         unregister(pos);
-        Entry entry = new Entry();
-        entry.frequency = Math.max(0, frequency);
-        for (Map.Entry<String, LinkMode> mode : modes.entrySet()) {
-            if (mode.getValue() != LinkMode.DEFAULT) {
-                entry.modes.put(mode.getKey(), mode.getValue());
+        Set<Integer> own = new TreeSet<>();
+        for (int id : selected) {
+            if (networks.containsKey(id)) {
+                own.add(id);
             }
         }
-        entries.put(pos, entry);
-        index(entry.frequency, pos);
+        entries.put(pos, own);
+        own.forEach(id -> index(id, pos));
         version++;
     }
 
     public boolean unregister(BlockCoord pos) {
-        Entry entry = entries.remove(pos);
-        if (entry == null) {
+        Set<Integer> own = entries.remove(pos);
+        if (own == null) {
             return false;
         }
-        List<BlockCoord> members = byFrequency.get(entry.frequency);
-        if (members != null) {
-            members.remove(pos);
-            if (members.isEmpty()) {
-                byFrequency.remove(entry.frequency);
-            }
-        }
+        own.forEach(id -> unindex(id, pos));
         version++;
         return true;
     }
 
-    /** Frequency of the port; 0 for unknown ports. */
-    public int frequency(BlockCoord pos) {
-        Entry entry = entries.get(pos);
-        return entry == null ? 0 : entry.frequency;
+    /** Networks of the transporter, ascending. */
+    public Set<Integer> networksOf(BlockCoord pos) {
+        Set<Integer> own = entries.get(pos);
+        return own == null ? Set.of() : Collections.unmodifiableSet(own);
     }
 
-    /** @return {@code true} when the frequency changed */
-    public boolean setFrequency(BlockCoord pos, int frequency) {
-        Entry entry = entries.get(pos);
-        int value = Math.max(0, frequency);
-        if (entry == null || entry.frequency == value) {
+    /**
+     * Adds the block to the network or removes it; unknown networks and networks of the other kind are ignored.
+     *
+     * @param kind what the block is: a transporter only joins networks of its kind
+     * @return whether it changed
+     */
+    public boolean select(BlockCoord pos, int id, boolean on, Kind kind) {
+        Network network = networks.get(id);
+        if (on && (network == null || network.kind() != kind)) {
             return false;
         }
-        List<BlockCoord> old = byFrequency.get(entry.frequency);
-        if (old != null) {
-            old.remove(pos);
-            if (old.isEmpty()) {
-                byFrequency.remove(entry.frequency);
+        Set<Integer> own = entries.get(pos);
+        if (own == null) {
+            if (!on) {
+                return false;
             }
+            own = new TreeSet<>();
+            entries.put(pos, own);
         }
-        entry.frequency = value;
-        index(value, pos);
-        version++;
-        return true;
-    }
-
-    public LinkMode mode(BlockCoord pos, String typeId) {
-        Entry entry = entries.get(pos);
-        return entry == null ? LinkMode.DEFAULT : entry.mode(typeId);
-    }
-
-    /** @return {@code true} when the mode changed */
-    public boolean setMode(BlockCoord pos, String typeId, LinkMode mode) {
-        Entry entry = entries.get(pos);
-        if (entry == null || entry.mode(typeId) == mode) {
+        if (on ? !own.add(id) : !own.remove(id)) {
             return false;
         }
-        if (mode == LinkMode.DEFAULT) {
-            entry.modes.remove(typeId);
+        if (on) {
+            index(id, pos);
         } else {
-            entry.modes.put(typeId, mode);
+            unindex(id, pos);
         }
         version++;
         return true;
     }
 
-    /** Ports of the frequency sorted by dimension, then position. */
-    public List<BlockCoord> members(int frequency) {
-        List<BlockCoord> list = byFrequency.get(frequency);
+    /** Transporters of the network sorted by dimension, then position. */
+    public List<BlockCoord> members(int id) {
+        List<BlockCoord> list = byNetwork.get(id);
         if (list == null) {
             return List.of();
         }
@@ -151,23 +183,117 @@ public final class WirelessTable {
         return sorted;
     }
 
-    /** Ports of the frequency that receive the type (RECEIVE or BOTH), sorted. */
-    public List<BlockCoord> receivers(int frequency, String typeId) {
-        List<BlockCoord> result = new ArrayList<>();
-        for (BlockCoord member : members(frequency)) {
-            if (entries.get(member).mode(typeId).receives()) {
-                result.add(member);
-            }
+    /** Transporters in any of the networks, each once, sorted by dimension, then position. */
+    public List<BlockCoord> peers(Collection<Integer> ids) {
+        Set<BlockCoord> found = new LinkedHashSet<>();
+        for (int id : ids) {
+            found.addAll(members(id));
         }
-        return result;
+        List<BlockCoord> sorted = new ArrayList<>(found);
+        sorted.sort(ORDER);
+        return sorted;
     }
 
-    /** All entries. */
-    public Map<BlockCoord, Entry> entries() {
+    /** All transporters with their networks. */
+    public Map<BlockCoord, Set<Integer>> entries() {
         return Collections.unmodifiableMap(entries);
     }
 
-    private void index(int frequency, BlockCoord pos) {
-        byFrequency.computeIfAbsent(frequency, key -> new ArrayList<>()).add(pos);
+    // Networks
+
+    /** Creates a network; ids are never reused. */
+    public Network create(UUID owner, String ownerName, String name, boolean isPublic, Kind kind) {
+        Network network = new Network(nextId++, owner, ownerName, clean(name), isPublic, kind);
+        networks.put(network.id(), network);
+        version++;
+        return network;
+    }
+
+    /** Deletes a network and removes it from every transporter. @return whether it existed */
+    public boolean delete(int id) {
+        if (networks.remove(id) == null) {
+            return false;
+        }
+        List<BlockCoord> members = byNetwork.remove(id);
+        if (members != null) {
+            members.forEach(pos -> entries.get(pos).remove(id));
+        }
+        version++;
+        return true;
+    }
+
+    public Network network(int id) {
+        return networks.get(id);
+    }
+
+    /** Replaces the definition of a network (name or visibility). @return whether the network exists */
+    public boolean update(Network changed) {
+        if (!networks.containsKey(changed.id())) {
+            return false;
+        }
+        networks.put(changed.id(), changed);
+        version++;
+        return true;
+    }
+
+    /** All networks, ascending by id. */
+    public Collection<Network> networks() {
+        return Collections.unmodifiableCollection(networks.values());
+    }
+
+    /**
+     * The list a block shows to a player: networks of the block's kind that the player may see, plus those the block
+     * already belongs to; filtered by the text (part of the name, or the number); selected ones first, then by name and
+     * number.
+     */
+    public List<Network> list(UUID player, Set<Integer> selected, String search, Kind kind) {
+        String needle = search == null ? "" : search.strip().toLowerCase(java.util.Locale.ROOT);
+        if (needle.startsWith("#")) {
+            needle = needle.substring(1);
+        }
+        List<Network> result = new ArrayList<>();
+        for (Network network : networks.values()) {
+            if (network.kind() != kind || !network.visibleTo(player) && !selected.contains(network.id())) {
+                continue;
+            }
+            if (needle.isEmpty() || network.name().toLowerCase(java.util.Locale.ROOT).contains(needle)
+                    || Integer.toString(network.id()).equals(needle)) {
+                result.add(network);
+            }
+        }
+        result.sort(Comparator.comparing((Network network) -> !selected.contains(network.id()))
+                .thenComparing(network -> network.name().toLowerCase(java.util.Locale.ROOT))
+                .thenComparingInt(Network::id));
+        return result;
+    }
+
+    /** Restores a stored network; the next free id stays above every restored id. */
+    public void restoreNetwork(Network network) {
+        networks.put(network.id(), network);
+        nextId = Math.max(nextId, network.id() + 1);
+        version++;
+    }
+
+    /** Next id a new network gets; stored so that ids are not reused after a restart. */
+    public int nextId() {
+        return nextId;
+    }
+
+    public void restoreNextId(int next) {
+        nextId = Math.max(nextId, next);
+    }
+
+    private void index(int id, BlockCoord pos) {
+        byNetwork.computeIfAbsent(id, key -> new ArrayList<>()).add(pos);
+    }
+
+    private void unindex(int id, BlockCoord pos) {
+        List<BlockCoord> members = byNetwork.get(id);
+        if (members != null) {
+            members.remove(pos);
+            if (members.isEmpty()) {
+                byNetwork.remove(id);
+            }
+        }
     }
 }

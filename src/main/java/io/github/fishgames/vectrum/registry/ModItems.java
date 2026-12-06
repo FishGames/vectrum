@@ -20,20 +20,20 @@ public final class ModItems {
     private static final List<Registered<Item>> ALL = new ArrayList<>();
     private static final List<Registered<Item>> PLAIN = new ArrayList<>();
 
-    public static final Registered<Item> ITEM_CABLE = blockItem(ModBlocks.ITEM_CABLE);
-    public static final Registered<Item> FLUID_CABLE = blockItem(ModBlocks.FLUID_CABLE);
+    public static final Registered<Item> ITEM_PIPE = blockItem(ModBlocks.ITEM_PIPE);
+    public static final Registered<Item> FLUID_PIPE = blockItem(ModBlocks.FLUID_PIPE);
     public static final Registered<Item> ENERGY_CABLE = blockItem(ModBlocks.ENERGY_CABLE);
     /** {@code null} unless the gas module is on. */
-    public static final Registered<Item> GAS_CABLE = ModBlocks.GAS_CABLE == null ? null : blockItem(ModBlocks.GAS_CABLE);
+    public static final Registered<Item> GAS_PIPE = ModBlocks.GAS_PIPE == null ? null : blockItem(ModBlocks.GAS_PIPE);
     /** {@code null} unless the source module is on. */
-    public static final Registered<Item> SOURCE_CABLE = ModBlocks.SOURCE_CABLE == null ? null : blockItem(ModBlocks.SOURCE_CABLE);
+    public static final Registered<Item> SOURCE_PIPE = ModBlocks.SOURCE_PIPE == null ? null : blockItem(ModBlocks.SOURCE_PIPE);
     /** {@code null} unless the heat module is on. */
-    public static final Registered<Item> HEAT_CABLE = ModBlocks.HEAT_CABLE == null ? null : blockItem(ModBlocks.HEAT_CABLE);
+    public static final Registered<Item> HEAT_PIPE = ModBlocks.HEAT_PIPE == null ? null : blockItem(ModBlocks.HEAT_PIPE);
     public static final Registered<Item> REDSTONE_CABLE = blockItem(ModBlocks.REDSTONE_CABLE);
-    public static final Registered<Item> DIGITAL_CABLE = blockItem(ModBlocks.DIGITAL_CABLE);
+    public static final Registered<Item> NETWORK_CABLE = blockItem(ModBlocks.NETWORK_CABLE);
     public static final Registered<Item> CODER = blockItem(ModBlocks.CODER);
-    public static final Registered<Item> WIRELESS_PORT = blockItem(ModBlocks.WIRELESS_PORT);
-    public static final Registered<Item> UNIVERSAL_CABLE = blockItem(ModBlocks.UNIVERSAL_CABLE);
+    public static final Registered<Item> WIRELESS_TRANSPORTER = blockItem(ModBlocks.WIRELESS_TRANSPORTER);
+    public static final Registered<Item> UNIVERSAL_PIPE = blockItem(ModBlocks.UNIVERSAL_PIPE);
     public static final Registered<Item> ITEM_ENDPOINT = blockItem(ModBlocks.ITEM_ENDPOINT);
     public static final Registered<Item> WRENCH = plainItem("wrench", () -> new WrenchItem(new Item.Properties().stacksTo(1)));
     public static final Registered<Item> DIAGNOSTIC_TOOL = plainItem("diagnostic_tool",

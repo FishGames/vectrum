@@ -11,7 +11,7 @@ package io.github.fishgames.vectrum.core.diagnosis;
  * @param unloaded        targets in unloaded chunks
  * @param missing         targets without a storage
  * @param locked          wireless receivers excluded by the dimension rule
- * @param wireless        the source is a wireless port
+ * @param wireless        the source is a wireless transporter
  * @param lastMoved       units moved by the last transfer
  * @param lastBudget      throughput limit of the last transfer
  * @param recent          a transfer was recorded lately

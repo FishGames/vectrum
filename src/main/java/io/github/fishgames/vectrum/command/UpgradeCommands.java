@@ -42,7 +42,8 @@ final class UpgradeCommands {
     }
 
     static LiteralArgumentBuilder<CommandSourceStack> node() {
-        // A cable has upgrades per side: /vectrum upgrade <pos> <side> ...; a wireless port: /vectrum upgrade <pos> ...
+        // Upgrades belong to a side: /vectrum upgrade <pos> <side> ...; only the dimension upgrade of a wireless transporter
+        // belongs to the block: /vectrum upgrade <pos> add dimension
         return Commands.literal("upgrade")
                 .then(actions(Commands.argument("pos", BlockPosArgument.blockPos()))
                         .then(actions(Commands.argument("side", StringArgumentType.word())
@@ -74,7 +75,7 @@ final class UpgradeCommands {
     }
 
     private interface Action {
-        /** {@code side}: the port side of a cable; {@code null} for a wireless port. */
+        /** {@code side}: the side the upgrades belong to; {@code null} for the block as such (wireless transporter). */
         int run(LevelNetworks networks, List<TransportType> types, UpgradeType.Kind kind, BlockPos pos, Direction side);
     }
 
@@ -85,7 +86,9 @@ final class UpgradeCommands {
         ServerLevel level = source.getLevel();
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() instanceof WirelessBlock) {
-            return action.run(LevelNetworks.get(level), WirelessBlock.TYPES, UpgradeType.Kind.WIRELESS, pos, null);
+            // The dimension upgrade belongs to the block, the others to a side
+            return action.run(LevelNetworks.get(level), WirelessBlock.TYPES, UpgradeType.Kind.WIRELESS, pos,
+                    Direction.byName(sideName(context)));
         }
         if (!(state.getBlock() instanceof NetworkBlock block)) {
             source.sendFailure(Component.translatable("command.vectrum.not_a_network_block", pos.toShortString()));
@@ -147,9 +150,15 @@ final class UpgradeCommands {
                         pos.toShortString()));
                 return 0;
             }
-            Upgrades before = side == null ? networks.blockUpgrades(pos) : networks.upgrades(pos, side);
+            boolean blockLevel = type == UpgradeType.DIMENSION;
+            if (!blockLevel && side == null) {
+                context.getSource().sendFailure(Component.translatable("command.vectrum.upgrade.side_needed",
+                        pos.toShortString()));
+                return 0;
+            }
+            Upgrades before = blockLevel ? networks.blockUpgrades(pos) : networks.upgrades(pos, side);
             Upgrades after = before.with(type, before.count(type) + delta);
-            if (side == null) {
+            if (blockLevel) {
                 networks.setBlockUpgrades(pos, after);
             } else {
                 networks.setUpgrades(pos, side, after);

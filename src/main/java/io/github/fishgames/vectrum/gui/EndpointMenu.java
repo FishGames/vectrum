@@ -3,7 +3,6 @@ package io.github.fishgames.vectrum.gui;
 import io.github.fishgames.vectrum.block.ConduitBlock;
 import io.github.fishgames.vectrum.block.CoderBlock;
 import io.github.fishgames.vectrum.block.EndpointMode;
-import io.github.fishgames.vectrum.block.WirelessBlock;
 import io.github.fishgames.vectrum.core.diagnosis.FlowReason;
 import io.github.fishgames.vectrum.core.routing.DistributionMode;
 import io.github.fishgames.vectrum.core.network.Network;
@@ -11,17 +10,14 @@ import io.github.fishgames.vectrum.core.routing.PortSettings;
 import io.github.fishgames.vectrum.core.routing.RedstoneMode;
 import io.github.fishgames.vectrum.core.routing.ResourceFilter;
 import io.github.fishgames.vectrum.core.transport.TransportType;
-import io.github.fishgames.vectrum.core.upgrade.UpgradeEffects;
 import io.github.fishgames.vectrum.core.upgrade.UpgradeType;
 import io.github.fishgames.vectrum.core.upgrade.Upgrades;
-import io.github.fishgames.vectrum.core.wireless.LinkMode;
 import io.github.fishgames.vectrum.registry.ModItems;
 import io.github.fishgames.vectrum.registry.ModMenus;
 import io.github.fishgames.vectrum.transfer.Ports;
 import io.github.fishgames.vectrum.world.LevelNetworks;
 import io.github.fishgames.vectrum.world.PortDiagnosis;
 import io.github.fishgames.vectrum.world.Sides;
-import io.github.fishgames.vectrum.world.WirelessRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -48,16 +44,16 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 /**
- * Menu of the endpoint screen (cable side, redstone cable side, wireless port, coder).
+ * Menu of the endpoint screen (redstone cable side, coder).
  * <ul>
  *   <li>The server computes a view of integer fields and sends them as data slots (two 16-bit slots per field).</li>
  *   <li>Buttons arrive as menu button ids ({@code BUTTON_*}).</li>
  *   <li>Nine ghost slots show the filter entries; clicking one with a stack sets or removes an entry.</li>
- *   <li>One slot per upgrade type holds the upgrades of the current port side (of the block for a wireless port).</li>
+ *   <li>One slot per upgrade type holds the upgrades of the current port side.</li>
  *   <li>The client instance knows only the view.</li>
  * </ul>
  */
-public final class EndpointMenu extends AbstractContainerMenu {
+public final class EndpointMenu extends AbstractContainerMenu implements NetworkHost {
     public static final int GHOSTS = 9;
     /** Types shown in the screen, in field order. */
     public static final List<TransportType> TYPE_ORDER = List.of(TransportType.ITEM, TransportType.FLUID,
@@ -94,16 +90,12 @@ public final class EndpointMenu extends AbstractContainerMenu {
     /** Direct role buttons: pull, push, off. */
     public static final int BUTTON_ROLE_SET = 4;
     public static final int BUTTON_CLEAR_FILTER = 7;
-    /** Frequency buttons: -1, +1, -10, +10. */
-    public static final int BUTTON_FREQUENCY = 8;
-    /** Link mode buttons, one per entry of {@link #TYPE_ORDER}. */
-    public static final int BUTTON_LINK = 12;
-    public static final int BUTTON_SIDE_PREVIOUS = 18;
-    public static final int BUTTON_SIDE_NEXT = 19;
-    public static final int BUTTON_COPY = 20;
-    public static final int BUTTON_PASTE = 21;
+    public static final int BUTTON_SIDE_PREVIOUS = 8;
+    public static final int BUTTON_SIDE_NEXT = 9;
+    public static final int BUTTON_COPY = 10;
+    public static final int BUTTON_PASTE = 11;
     /** Number of menu button ids. */
-    public static final int BUTTON_COUNT = 22;
+    public static final int BUTTON_COUNT = 12;
 
     private static final int FIELD_KIND = 0;
     private static final int FIELD_SIDE = 1;
@@ -111,20 +103,19 @@ public final class EndpointMenu extends AbstractContainerMenu {
     private static final int FIELD_DISTRIBUTION = 3;
     private static final int FIELD_BLACKLIST = 4;
     private static final int FIELD_PRIORITY = 5;
-    private static final int FIELD_FREQUENCY = 6;
-    private static final int FIELD_FLAGS = 7;
-    private static final int FIELD_SIGNAL = 8;
-    private static final int FIELD_FILTER_SIZE = 9;
-    private static final int FIELD_TYPE_MASK = 10;
-    private static final int FIELD_SIDE_MASK = 11;
-    private static final int FIELD_INTERVAL = 12;
-    private static final int FIELD_MAX_TYPES = 13;
-    private static final int FIELD_REDSTONE = 14;
+    private static final int FIELD_FLAGS = 6;
+    private static final int FIELD_SIGNAL = 7;
+    private static final int FIELD_FILTER_SIZE = 8;
+    private static final int FIELD_TYPE_MASK = 9;
+    private static final int FIELD_SIDE_MASK = 10;
+    private static final int FIELD_INTERVAL = 11;
+    private static final int FIELD_MAX_TYPES = 12;
+    private static final int FIELD_REDSTONE = 13;
     /** The name, two characters per field. */
-    private static final int FIELD_NAME = 15;
+    private static final int FIELD_NAME = 14;
     private static final int NAME_FIELDS = PortSettings.MAX_NAME_LENGTH / 2;
     private static final int FIELD_TYPES = FIELD_NAME + NAME_FIELDS;
-    /** Per type: reasons, rate, limit, link mode, sources, targets. */
+    /** Per type: reasons, rate, limit, (unused), sources, targets. */
     private static final int PER_TYPE = 6;
     private static final int FIELDS = FIELD_TYPES + PER_TYPE * TYPE_ORDER.size();
 
@@ -134,11 +125,11 @@ public final class EndpointMenu extends AbstractContainerMenu {
 
     /** Ticks between two refreshes of the server view. */
     private static final int REFRESH_INTERVAL = 5;
-    private static final int MAX_PRIORITY = 9999;
+    /** Largest priority; the same as on the pipe screen. */
+    public static final int MAX_PRIORITY = PipeMenu.MAX_PRIORITY;
 
     /** Copied settings per player. */
-    private record Clipboard(EndpointKind kind, PortSettings settings, EndpointMode role, int frequency,
-                             Map<TransportType, LinkMode> links) {
+    private record Clipboard(EndpointKind kind, PortSettings settings, EndpointMode role) {
     }
 
     private static final Map<UUID, Clipboard> CLIPBOARDS = new HashMap<>();
@@ -197,9 +188,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
 
     /** Kind of the screen of a block, or {@code null} for blocks without screen. */
     public static EndpointKind kindOf(BlockState state) {
-        if (state.getBlock() instanceof WirelessBlock) {
-            return EndpointKind.WIRELESS;
-        }
         if (state.getBlock() instanceof CoderBlock) {
             return EndpointKind.CODER;
         }
@@ -255,6 +243,28 @@ public final class EndpointMenu extends AbstractContainerMenu {
         }
     }
 
+    // Networks of a coder
+
+    @Override
+    public ServerLevel networkLevel() {
+        return level;
+    }
+
+    @Override
+    public BlockPos networkPos() {
+        return pos;
+    }
+
+    @Override
+    public boolean hostsNetworks() {
+        return level != null && serverKind == EndpointKind.CODER;
+    }
+
+    @Override
+    public void networksChanged() {
+        refresh();
+    }
+
     // View accessors (client and server)
 
     public EndpointKind kind() {
@@ -281,10 +291,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
 
     public int priority() {
         return view[FIELD_PRIORITY];
-    }
-
-    public int frequency() {
-        return view[FIELD_FREQUENCY];
     }
 
     public boolean filterUnlocked() {
@@ -357,7 +363,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
     public boolean hasUpgradeSlot(UpgradeType type) {
         return switch (kind()) {
             case CABLE, ENERGY_CABLE -> type.fits(UpgradeType.Kind.LEGACY_CABLE);
-            case WIRELESS -> type.fits(UpgradeType.Kind.WIRELESS);
             default -> false;
         };
     }
@@ -409,12 +414,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
         return view[typeField(type, 2)];
     }
 
-    public LinkMode linkMode(TransportType type) {
-        LinkMode[] modes = LinkMode.values();
-        int index = view[typeField(type, 3)];
-        return index >= 0 && index < modes.length ? modes[index] : LinkMode.OFF;
-    }
-
     private static int typeField(TransportType type, int offset) {
         return FIELD_TYPES + PER_TYPE * Math.max(0, TYPE_ORDER.indexOf(type)) + offset;
     }
@@ -432,9 +431,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
     /** Selectable sides of the block. */
     private List<Direction> sides() {
         BlockState state = level.getBlockState(pos);
-        if (serverKind == EndpointKind.WIRELESS) {
-            return List.of(Sides.ALL);
-        }
         if (state.getBlock() instanceof ConduitBlock conduit) {
             return conduit.portSides(level, pos, state);
         }
@@ -495,7 +491,7 @@ public final class EndpointMenu extends AbstractContainerMenu {
                     next[FIELD_TYPE_MASK] |= 1 << index;
                     fillType(next, entry, index, mode == EndpointMode.SOURCE || TransportType.ENERGY.equals(entry.type())
                             ? networks.rate(pos, side, entry.type(), now) : 0,
-                            networks.throughput(entry.type(), pos, side), null);
+                            networks.throughput(entry.type(), pos, side));
                     next[FIELD_TYPES + PER_TYPE * index + 4] = networkCounts[index][0];
                     next[FIELD_TYPES + PER_TYPE * index + 5] = networkCounts[index][1];
                 }
@@ -505,36 +501,9 @@ public final class EndpointMenu extends AbstractContainerMenu {
                 next[FIELD_ROLE] = conduit.effectiveMode(networks, level, pos, side).ordinal();
                 next[FIELD_SIGNAL] = networks.signalOutput(pos);
             }
-            case WIRELESS -> {
-                WirelessRegistry registry = WirelessRegistry.get(level);
-                next[FIELD_FREQUENCY] = registry.frequency(level, pos);
-                PortSettings settings = networks.settings(pos, side);
-                filter = settings.filter();
-                next[FIELD_BLACKLIST] = filter.blacklist() ? 1 : 0;
-                next[FIELD_PRIORITY] = clampPriority(settings.priority());
-                writeName(next, settings.name());
-                long now = level.getGameTime();
-                for (PortDiagnosis.Entry entry : PortDiagnosis.ofWireless(level, pos)) {
-                    int index = TYPE_ORDER.indexOf(entry.type());
-                    if (index < 0) {
-                        continue;
-                    }
-                    double rate = 0;
-                    for (Direction direction : Sides.ALL) {
-                        rate += networks.rate(pos, direction, entry.type(), now);
-                    }
-                    fillType(next, entry, index, rate, WirelessBlock.UNLIMITED,
-                            registry.mode(level, pos, entry.type()));
-                }
-                for (TransportType type : WirelessBlock.TYPES) {
-                    int index = TYPE_ORDER.indexOf(type);
-                    if (index >= 0) {
-                        next[FIELD_TYPE_MASK] |= 1 << index;
-                        next[FIELD_TYPES + PER_TYPE * index + 3] = registry.mode(level, pos, type).ordinal();
-                    }
-                }
+            case CODER -> {
+                // The networks of a coder are listed on the network page, which asks the server itself
             }
-            case CODER -> next[FIELD_FREQUENCY] = networks.frequency(pos);
         }
         next[FIELD_FILTER_SIZE] = filter.ids().size();
         System.arraycopy(next, 0, view, 0, FIELDS);
@@ -548,11 +517,10 @@ public final class EndpointMenu extends AbstractContainerMenu {
         }
     }
 
-    /** Upgrades of what the screen shows: the current side of a cable, the block of a wireless port. */
+    /** Upgrades of what the screen shows: the current side of a cable. */
     private Upgrades currentUpgrades(LevelNetworks networks) {
         return switch (serverKind) {
             case CABLE, ENERGY_CABLE -> networks.upgrades(pos, side);
-            case WIRELESS -> networks.blockUpgrades(pos);
             default -> Upgrades.EMPTY;
         };
     }
@@ -589,7 +557,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
         LevelNetworks networks = LevelNetworks.get(level);
         switch (serverKind) {
             case CABLE, ENERGY_CABLE -> networks.setUpgrades(pos, side, updated);
-            case WIRELESS -> networks.setBlockUpgrades(pos, updated);
             default -> {
             }
         }
@@ -617,8 +584,7 @@ public final class EndpointMenu extends AbstractContainerMenu {
         }
     }
 
-    private static void fillType(int[] next, PortDiagnosis.Entry entry, int index, double rate, long limit,
-                                 LinkMode link) {
+    private static void fillType(int[] next, PortDiagnosis.Entry entry, int index, double rate, long limit) {
         int base = FIELD_TYPES + PER_TYPE * index;
         int mask = 0;
         for (FlowReason reason : entry.reasons()) {
@@ -627,7 +593,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
         next[base] = mask;
         next[base + 1] = (int) Math.min(Integer.MAX_VALUE, Math.round(rate * 10));
         next[base + 2] = (int) Math.min(Integer.MAX_VALUE, limit);
-        next[base + 3] = link == null ? 0 : link.ordinal();
     }
 
     private static int clampPriority(int priority) {
@@ -643,14 +608,9 @@ public final class EndpointMenu extends AbstractContainerMenu {
         }
         BlockState state = level.getBlockState(pos);
         LevelNetworks networks = LevelNetworks.get(level);
-        if (id >= BUTTON_LINK && id < BUTTON_LINK + TYPE_ORDER.size()) {
-            cycleLink(id - BUTTON_LINK);
-            refresh();
-            return true;
-        }
         switch (id) {
             case BUTTON_ROLE -> {
-                if (state.getBlock() instanceof ConduitBlock conduit && serverKind != EndpointKind.WIRELESS) {
+                if (state.getBlock() instanceof ConduitBlock conduit) {
                     conduit.setRole(level, pos, side, conduit.nextRole(conduit.effectiveMode(networks, level, pos, side)));
                 }
             }
@@ -665,7 +625,7 @@ public final class EndpointMenu extends AbstractContainerMenu {
             case BUTTON_REDSTONE -> updateSettings(settings -> settings.withRedstone(settings.redstone().next()),
                     false, false);
             case BUTTON_ROLE_SET, BUTTON_ROLE_SET + 1, BUTTON_ROLE_SET + 2 -> {
-                if (state.getBlock() instanceof ConduitBlock conduit && serverKind != EndpointKind.WIRELESS) {
+                if (state.getBlock() instanceof ConduitBlock conduit) {
                     // The energy cable lists push & pull (stored as target) first, then pull
                     EndpointMode[] order = serverKind == EndpointKind.ENERGY_CABLE
                             ? new EndpointMode[]{EndpointMode.TARGET, EndpointMode.SOURCE, EndpointMode.OFF}
@@ -673,8 +633,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
                     conduit.setRole(level, pos, side, order[id - BUTTON_ROLE_SET]);
                 }
             }
-            case BUTTON_FREQUENCY, BUTTON_FREQUENCY + 1, BUTTON_FREQUENCY + 2, BUTTON_FREQUENCY + 3 ->
-                    changeFrequency(new int[]{-1, 1, -10, 10}[id - BUTTON_FREQUENCY]);
             case BUTTON_SIDE_PREVIOUS -> switchSide(-1);
             case BUTTON_SIDE_NEXT -> switchSide(1);
             case BUTTON_COPY -> copy(networks);
@@ -717,30 +675,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
         }
     }
 
-    private void changeFrequency(int delta) {
-        if (serverKind == EndpointKind.WIRELESS) {
-            WirelessRegistry registry = WirelessRegistry.get(level);
-            registry.setFrequency(level, pos, Math.max(0, registry.frequency(level, pos) + delta));
-        } else if (serverKind == EndpointKind.CODER) {
-            LevelNetworks networks = LevelNetworks.get(level);
-            networks.setFrequency(pos, Math.max(0, networks.frequency(pos) + delta));
-        }
-    }
-
-    private void cycleLink(int index) {
-        if (serverKind != EndpointKind.WIRELESS || index >= TYPE_ORDER.size()
-                || !(level.getBlockState(pos).getBlock() instanceof WirelessBlock wireless)) {
-            return;
-        }
-        TransportType type = TYPE_ORDER.get(index);
-        if (!WirelessBlock.TYPES.contains(type)) {
-            return;
-        }
-        WirelessRegistry registry = WirelessRegistry.get(level);
-        registry.setMode(level, pos, type, registry.mode(level, pos, type).next());
-        wireless.wake(level, pos);
-    }
-
     private void switchSide(int step) {
         List<Direction> sides = sides();
         if (sides.size() < 2) {
@@ -752,21 +686,10 @@ public final class EndpointMenu extends AbstractContainerMenu {
 
     private void copy(LevelNetworks networks) {
         BlockState state = level.getBlockState(pos);
-        EndpointMode role = state.getBlock() instanceof ConduitBlock conduit && serverKind != EndpointKind.WIRELESS
+        EndpointMode role = state.getBlock() instanceof ConduitBlock conduit
                 ? conduit.effectiveMode(networks, level, pos, side) : null;
-        Map<TransportType, LinkMode> links = new HashMap<>();
-        int frequency = 0;
-        if (serverKind == EndpointKind.WIRELESS) {
-            WirelessRegistry registry = WirelessRegistry.get(level);
-            frequency = registry.frequency(level, pos);
-            for (TransportType type : WirelessBlock.TYPES) {
-                links.put(type, registry.mode(level, pos, type));
-            }
-        } else if (serverKind == EndpointKind.CODER) {
-            frequency = networks.frequency(pos);
-        }
         CLIPBOARDS.put(owner, new Clipboard(serverKind,
-                serverKind.hasFilter() ? networks.settings(pos, side) : PortSettings.DEFAULT, role, frequency, links));
+                serverKind.hasFilter() ? networks.settings(pos, side) : PortSettings.DEFAULT, role));
     }
 
     private void paste(LevelNetworks networks) {
@@ -784,16 +707,6 @@ public final class EndpointMenu extends AbstractContainerMenu {
         }
         if (clipboard.role() != null && level.getBlockState(pos).getBlock() instanceof ConduitBlock conduit) {
             conduit.setRole(level, pos, side, clipboard.role());
-        }
-        if (serverKind == EndpointKind.WIRELESS) {
-            WirelessRegistry registry = WirelessRegistry.get(level);
-            registry.setFrequency(level, pos, clipboard.frequency());
-            clipboard.links().forEach((type, mode) -> registry.setMode(level, pos, type, mode));
-            if (level.getBlockState(pos).getBlock() instanceof WirelessBlock wireless) {
-                wireless.wake(level, pos);
-            }
-        } else if (serverKind == EndpointKind.CODER) {
-            networks.setFrequency(pos, clipboard.frequency());
         }
     }
 

@@ -3,7 +3,7 @@
   "textures": {
     "particle": "vectrum:block/item_endpoint",
     "core": "vectrum:block/item_endpoint",
-    "all": "vectrum:block/item_cable",
+    "all": "vectrum:block/item_pipe",
     "port": "vectrum:block/item_endpoint_out"
   },
   "elements": [

@@ -13,8 +13,8 @@ public enum EndpointMode {
     /** Target: goods flow from the network into the block. Shown as "Push". */
     TARGET("in");
 
-    /** Default role of new sides: source. */
-    public static final EndpointMode DEFAULT = SOURCE;
+    /** Default role of new sides: target (shown as Push). */
+    public static final EndpointMode DEFAULT = TARGET;
 
     private final String name;
 

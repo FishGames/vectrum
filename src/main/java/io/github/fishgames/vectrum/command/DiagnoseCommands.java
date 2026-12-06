@@ -18,7 +18,7 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.List;
 
 /**
- * {@code /vectrum diagnose <pos> [<side>]}: flow diagnosis of a wireless port (no side) or a port side. The result
+ * {@code /vectrum diagnose <pos> [<side>]}: flow diagnosis of a wireless transporter (no side) or a port side. The result
  * is the number of entries with a problem.
  */
 final class DiagnoseCommands {

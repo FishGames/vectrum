@@ -15,6 +15,10 @@ import java.util.function.BiConsumer;
 
 /** Writes {@code assets/vectrum/lang/<locale>.json} for "en_us" and "de_de". */
 public final class ModLanguageProvider implements DataProvider {
+    /** Tooltip sentence of the click fields. */
+    private static final String CLICK_HINT_DE = "Linksklick addiert, Rechtsklick zieht ab: 1, mit Shift 10, mit Strg 100, mit Shift und Strg 1000.";
+    private static final String CLICK_HINT_EN = "Left click adds, right click subtracts: 1, with shift 10, with ctrl 100, with shift and ctrl 1000.";
+
     private final PackOutput.PathProvider paths;
     private final String locale;
 
@@ -35,48 +39,44 @@ public final class ModLanguageProvider implements DataProvider {
 
         out.accept("itemGroup." + Vectrum.MOD_ID + ".main", Vectrum.MOD_NAME);
 
-        out.accept(Util.makeDescriptionId("block", ModBlocks.ITEM_CABLE.id()),
+        out.accept(Util.makeDescriptionId("block", ModBlocks.ITEM_PIPE.id()),
                 "Item Pipe");
-        out.accept(Util.makeDescriptionId("block", ModBlocks.FLUID_CABLE.id()),
+        out.accept(Util.makeDescriptionId("block", ModBlocks.FLUID_PIPE.id()),
                 "Fluid Pipe");
         out.accept(Util.makeDescriptionId("block", ModBlocks.ENERGY_CABLE.id()),
                 "Energy Cable");
-        out.accept(Util.makeDescriptionId("block", ModBlocks.DIGITAL_CABLE.id()),
+        out.accept(Util.makeDescriptionId("block", ModBlocks.NETWORK_CABLE.id()),
                 "Network Cable");
         out.accept(Util.makeDescriptionId("block", ModBlocks.CODER.id()), "Coder");
         out.accept("type." + Vectrum.MOD_ID + ".digital", german ? "Digital" : "Digital");
-        out.accept("message." + Vectrum.MOD_ID + ".coder_frequency",
-                german ? "Frequenz %s" : "Frequency %s");
+        out.accept("message." + Vectrum.MOD_ID + ".coder_networks",
+                german ? "Netze: %s" : "Networks: %s");
         out.accept("message." + Vectrum.MOD_ID + ".network_digital",
-                german ? "Digitales Netz #%s: %s Bausteine, %s Coder, Frequenzen: %s"
-                        : "Digital network #%s: %s blocks, %s coders, frequencies: %s");
-        out.accept("command." + Vectrum.MOD_ID + ".frequency.show",
-                german ? "Frequenz bei %s: %s" : "Frequency at %s: %s");
-        out.accept("command." + Vectrum.MOD_ID + ".frequency.set",
-                german ? "Frequenz bei %s auf %s gesetzt" : "Set the frequency at %s to %s");
-        out.accept("command." + Vectrum.MOD_ID + ".frequency.not_a_coder",
-                german ? "Bei %s steht weder ein Coder noch ein Funk-Anschluss." : "There is no coder or wireless port at %s.");
-        out.accept(Util.makeDescriptionId("block", ModBlocks.WIRELESS_PORT.id()),
-                german ? "Funk-Anschluss" : "Wireless Port");
-        out.accept("link." + Vectrum.MOD_ID + ".off", german ? "Aus" : "Off");
-        out.accept("link." + Vectrum.MOD_ID + ".receive", german ? "Empfangen" : "Receive");
-        out.accept("link." + Vectrum.MOD_ID + ".send", german ? "Senden" : "Send");
-        out.accept("link." + Vectrum.MOD_ID + ".both", german ? "Senden und empfangen" : "Send and receive");
-        out.accept("message." + Vectrum.MOD_ID + ".wireless_mode",
-                german ? "Funk-Anschluss: %s (alle Typen)" : "Wireless port: %s (all types)");
+                german ? "Digitales Netz #%s: %s Bausteine, %s Coder, Funknetze: %s"
+                        : "Digital network #%s: %s blocks, %s coders, wireless networks: %s");
+        out.accept(Util.makeDescriptionId("block", ModBlocks.WIRELESS_TRANSPORTER.id()),
+                german ? "Wireless Transporter" : "Wireless Transporter");
+        out.accept("command." + Vectrum.MOD_ID + ".network.none", german ? "Es gibt noch keine Funknetze." : "There are no wireless networks yet.");
+        out.accept("command." + Vectrum.MOD_ID + ".network.entry",
+                german ? "Netz %s \"%s\" (%s, %s), Besitzer %s, %s Bausteine" : "Network %s \"%s\" (%s, %s), owner %s, %s blocks");
+        out.accept("command." + Vectrum.MOD_ID + ".network.created", german ? "Netz %s \"%s\" angelegt." : "Created network %s \"%s\".");
+        out.accept("command." + Vectrum.MOD_ID + ".network.renamed", german ? "Netz %s hei\u00dft jetzt \"%s\"." : "Network %s is now called \"%s\".");
+        out.accept("command." + Vectrum.MOD_ID + ".network.visibility", german ? "Netz %s ist jetzt %s." : "Network %s is now %s.");
+        out.accept("command." + Vectrum.MOD_ID + ".network.deleted", german ? "Netz %s gel\u00f6scht." : "Deleted network %s.");
+        out.accept("command." + Vectrum.MOD_ID + ".network.unknown", german ? "Es gibt kein Netz %s." : "There is no network %s.");
+        out.accept("command." + Vectrum.MOD_ID + ".network.not_wireless",
+                german ? "Bei %s steht kein Wireless Transporter und kein Coder." : "There is no wireless transporter or coder at %s.");
+        out.accept("command." + Vectrum.MOD_ID + ".network.show",
+                german ? "Bei %s: Netze %s" : "At %s: networks %s");
+        out.accept("command." + Vectrum.MOD_ID + ".network.joined",
+                german ? "Der Block bei %s ist jetzt in Netz %s." : "The block at %s joined network %s.");
+        out.accept("command." + Vectrum.MOD_ID + ".network.left",
+                german ? "Der Block bei %s hat Netz %s verlassen." : "The block at %s left network %s.");
         out.accept("message." + Vectrum.MOD_ID + ".wireless_info",
-                german ? "Funk: Frequenz %s, %s Bl\u00f6cke | Items: %s, Fluide: %s, Energie: %s%s"
-                        : "Wireless: frequency %s, %s blocks | items: %s, fluids: %s, energy: %s%s");
-        out.accept("command." + Vectrum.MOD_ID + ".wireless.show",
-                german ? "Funk-Anschluss bei %s: Frequenz %s (%s Bl\u00f6cke), Items: %s, Fluide: %s, Energie: %s%s"
-                        : "Wireless port at %s: frequency %s (%s blocks), items: %s, fluids: %s, energy: %s%s");
-        out.accept("command." + Vectrum.MOD_ID + ".wireless.set",
-                german ? "Funk-Anschluss bei %s: %s auf \"%s\" gestellt" : "Wireless port at %s: %s set to \"%s\"");
-        out.accept("command." + Vectrum.MOD_ID + ".wireless.not_wireless",
-                german ? "Bei %s steht kein Funk-Anschluss." : "There is no wireless port at %s.");
-        out.accept("command." + Vectrum.MOD_ID + ".wireless.bad_argument",
-                german ? "Typ (all, item, fluid, energy) oder Modus (off, receive, send, both) unbekannt."
-                        : "Unknown type (all, item, fluid, energy) or mode (off, receive, send, both).");
+                german ? "Funk: %s Netze (%s)" : "Wireless: %s networks (%s)");
+        out.accept("message." + Vectrum.MOD_ID + ".wireless_no_network",
+                german ? "Funk: in keinem Netz. Netze w\u00e4hlst du \u00fcber den Knopf \"Netze\" im Screen."
+                        : "Wireless: in no network. Choose networks with the \"Networks\" button in the screen.");
         out.accept(Util.makeDescriptionId("block", ModBlocks.REDSTONE_CABLE.id()),
                 "Redstone Cable");
         out.accept("message." + Vectrum.MOD_ID + ".upgrade_not_supported",
@@ -89,20 +89,20 @@ public final class ModLanguageProvider implements DataProvider {
                         : "%s: This block has neither upgrades nor a throughput limit.");
         out.accept("command." + Vectrum.MOD_ID + ".port.role",
                 german ? "%s, Seite %s: Rolle %s" : "%s, side %s: role %s");
-        out.accept(Util.makeDescriptionId("block", ModBlocks.UNIVERSAL_CABLE.id()),
+        out.accept(Util.makeDescriptionId("block", ModBlocks.UNIVERSAL_PIPE.id()),
                 "Universal Pipe");
         out.accept("type." + Vectrum.MOD_ID + ".item", german ? "Items" : "Items");
         out.accept("type." + Vectrum.MOD_ID + ".fluid", german ? "Fluide" : "Fluids");
         out.accept("type." + Vectrum.MOD_ID + ".energy", german ? "Energie" : "Energy");
         // Gas module (Mekanism)
         out.accept("type." + Vectrum.MOD_ID + ".gas", german ? "Gase" : "Gases");
-        out.accept("block." + Vectrum.MOD_ID + ".gas_cable", "Gas Pipe");
+        out.accept("block." + Vectrum.MOD_ID + ".gas_pipe", "Gas Pipe");
         // Source module (Ars Nouveau)
         out.accept("type." + Vectrum.MOD_ID + ".source", "Source");
-        out.accept("block." + Vectrum.MOD_ID + ".source_cable", "Source Pipe");
+        out.accept("block." + Vectrum.MOD_ID + ".source_pipe", "Source Pipe");
         // Heat module (Mekanism)
         out.accept("type." + Vectrum.MOD_ID + ".heat", german ? "W\u00e4rme" : "Heat");
-        out.accept("block." + Vectrum.MOD_ID + ".heat_cable", "Heat Pipe");
+        out.accept("block." + Vectrum.MOD_ID + ".heat_pipe", "Heat Pipe");
         out.accept("command." + Vectrum.MOD_ID + ".throughput.bad_type",
                 german ? "\"%s\" gibt es bei %s nicht (item, fluid oder energy, je nach Baustein)."
                         : "\"%s\" is not available at %s (item, fluid or energy, depending on the block).");
@@ -162,11 +162,11 @@ public final class ModLanguageProvider implements DataProvider {
                 german ? "\"%s\" ist keine Upgrade-Sorte (throughput, speed, types, smart, channel, dimension)."
                         : "\"%s\" is not an upgrade type (throughput, speed, types, smart, channel, dimension).");
         out.accept("message." + Vectrum.MOD_ID + ".upgrade_wireless_only",
-                german ? "%s passt nur in den Funk-Anschluss." : "%s only fits the wireless port.");
+                german ? "%s passt nur in den Wireless Transporter." : "%s only fits the wireless transporter.");
         out.accept("command." + Vectrum.MOD_ID + ".upgrade.wireless_only",
                 german ? "Bei %s: Dieses Upgrade passt hier nicht." : "At %s: this upgrade does not fit here.");
         out.accept("command." + Vectrum.MOD_ID + ".upgrade.not_for_wireless",
-                german ? "Bei %s: Der Funk-Anschluss nimmt nur das Dimensions-Upgrade." : "At %s: the wireless port only accepts the dimension upgrade.");
+                german ? "Bei %s: Der Wireless Transporter nimmt nur Smart-, Kanal- und Dimensions-Upgrades." : "At %s: the wireless transporter only accepts smart, channel and dimension upgrades.");
         out.accept("command." + Vectrum.MOD_ID + ".port.locked",
                 german ? "Bei %s fehlt das Upgrade \"%s\". Erst einsetzen, dann einstellen."
                         : "Block at %s needs the \"%s\" upgrade first.");
@@ -247,6 +247,75 @@ public final class ModLanguageProvider implements DataProvider {
         // Pipe screen
         out.accept(prefix + "pipe.mode", "Mode");
         out.accept(prefix + "pipe.side", german ? "Seite" : "Side");
+        out.accept(prefix + "pipe.send", german ? "Senden" : "Send");
+        out.accept(prefix + "pipe.receive", german ? "Empfangen" : "Receive");
+        out.accept(prefix + "pipe.tip.send", german
+                ? "Dieser Kanal sendet: Er nimmt aus dem Block an dieser Seite (oder liefert die Waren des Kabelnetzes dort) und gibt sie an alle Wireless Transporter in einem gemeinsamen Netz weiter."
+                : "This channel sends: it takes from the block at this side (or passes on the goods of the cable network there) and gives them to every wireless transporter in a shared network.");
+        out.accept(prefix + "pipe.tip.receive", german
+                ? "Dieser Kanal empf\u00e4ngt: Der Block an dieser Seite (oder das Kabelnetz dort) bekommt, was andere Transporter in einem gemeinsamen Netz senden."
+                : "This channel receives: the block at this side (or the cable network there) gets what other transporters in a shared network send.");
+        out.accept(prefix + "networks", german ? "Netzwerke" : "Networks");
+        out.accept(prefix + "networks.button", german ? "Netze" : "Nets");
+        out.accept(prefix + "networks.kind_transporter", german ? "Transporter" : "transporter");
+        out.accept(prefix + "networks.kind_coder", "Coder");
+        out.accept("command." + Vectrum.MOD_ID + ".network.wrong_kind", german
+                ? "Netz %s hat die falsche Art: Transporter nutzen Transporter-Netze, Coder nutzen Coder-Netze."
+                : "Network %s is of the wrong kind: transporters use transporter networks, coders use coder networks.");
+        out.accept(prefix + "networks.private", german ? "privat" : "private");
+        out.accept(prefix + "networks.public", german ? "\u00f6ffentlich" : "public");
+        out.accept(prefix + "networks.tag_private", german ? "privat" : "priv.");
+        out.accept(prefix + "networks.tag_public", german ? "\u00f6ff." : "pub.");
+        out.accept(prefix + "networks.search", german ? "Suchen" : "Search");
+        out.accept(prefix + "networks.name", "Name");
+        out.accept(prefix + "networks.name_hint", german ? "Name (darf leer sein)" : "Name (may be empty)");
+        out.accept(prefix + "networks.new", german ? "+ Neu" : "+ New");
+        out.accept(prefix + "networks.create", german ? "Neues Netzwerk" : "New network");
+        out.accept(prefix + "networks.edit", german ? "Netzwerk bearbeiten" : "Edit network");
+        out.accept(prefix + "networks.make", german ? "Anlegen" : "Create");
+        out.accept(prefix + "networks.save", german ? "Speichern" : "Save");
+        out.accept(prefix + "networks.delete", german ? "L\u00f6schen" : "Delete");
+        out.accept(prefix + "networks.delete_sure", german ? "Sicher?" : "Sure?");
+        out.accept(prefix + "networks.cancel", german ? "Abbrechen" : "Cancel");
+        out.accept(prefix + "networks.is_public", german ? "\u00d6ffentlich: jeder kann es w\u00e4hlen" : "Public: anyone can choose it");
+        out.accept(prefix + "networks.is_private", german ? "Privat: nur du" : "Private: only you");
+        out.accept(prefix + "networks.none", german ? "Keine Netzwerke gefunden." : "No networks found.");
+        out.accept(prefix + "networks.tip.button", german
+                ? "Netzwerke dieses Blocks. Bl\u00f6cke mit einem gemeinsamen Netzwerk erreichen sich."
+                : "Networks of this block. Blocks that share a network reach each other.");
+        out.accept(prefix + "networks.tip.new", german
+                ? "Neues Netzwerk anlegen; dieser Block tritt ihm gleich bei."
+                : "Create a network; this block joins it at once.");
+        out.accept(prefix + "networks.tip.edit", german
+                ? "Name und Sichtbarkeit \u00e4ndern oder das Netzwerk l\u00f6schen (nur der Besitzer)."
+                : "Change the name and visibility or delete the network (owner only).");
+        out.accept(prefix + "networks.tip.public", german
+                ? "\u00d6ffentlich: Jeder Spieler sieht das Netzwerk und kann es f\u00fcr seine Bl\u00f6cke w\u00e4hlen. Klick wechselt."
+                : "Public: every player sees the network and can choose it for their blocks. Click to switch.");
+        out.accept(prefix + "networks.tip.private", german
+                ? "Privat: Nur du siehst das Netzwerk und kannst es w\u00e4hlen. Klick wechselt."
+                : "Private: only you see the network and can choose it. Click to switch.");
+        out.accept(prefix + "networks.tip.row_public", german ? "\u00d6ffentlich" : "Public");
+        out.accept(prefix + "networks.tip.row_private", german ? "Privat" : "Private");
+        out.accept(prefix + "networks.tip.owner", german ? "Besitzer: %s" : "Owner: %s");
+        out.accept(prefix + "networks.tip.members", german ? "Bl\u00f6cke im Netzwerk: %s" : "Blocks in the network: %s");
+        out.accept(prefix + "networks.tip.join", german ? "Klick: beitreten" : "Click: join");
+        out.accept(prefix + "networks.tip.leave", german ? "Klick: verlassen" : "Click: leave");
+        out.accept(prefix + "networks.tip.right_click", german ? "Rechtsklick: bearbeiten" : "Right click: edit");
+        out.accept(prefix + "pipe.type", german ? "Typ" : "Type");
+        out.accept(prefix + "pipe.type.auto", "Auto");
+        out.accept(prefix + "pipe.type.item", "Item");
+        out.accept(prefix + "pipe.type.fluid", german ? "Fl\u00fcssig" : "Fluid");
+        out.accept(prefix + "pipe.type.energy", german ? "Energie" : "Energy");
+        out.accept(prefix + "pipe.type.gas", "Gas");
+        out.accept(prefix + "pipe.type.source", german ? "Quelle" : "Source");
+        out.accept(prefix + "pipe.type.heat", german ? "W\u00e4rme" : "Heat");
+        out.accept(prefix + "pipe.tip.type", german
+                ? "Ressourcentyp dieses Kanals: %s. Linksklick: n\u00e4chster Typ, Rechtsklick: vorheriger. Auto nimmt den ersten Typ, den der angrenzende Block anbietet."
+                : "Resource type of this channel: %s. Left click: next type, right click: previous. Auto takes the first type the neighbouring block offers.");
+        out.accept(prefix + "pipe.tip.type_auto", german
+                ? "Typ: Auto, zurzeit %s. Linksklick: n\u00e4chster Typ, Rechtsklick: vorheriger. Auto nimmt den ersten Typ, den der angrenzende Block anbietet."
+                : "Type: auto, currently %s. Left click: next type, right click: previous. Auto takes the first type the neighbouring block offers.");
         out.accept(prefix + "pipe.quantity", german ? "Menge" : "Quantity");
         out.accept(prefix + "pipe.delay", german ? "Takt" : "Delay");
         out.accept(prefix + "pipe.priority", german ? "Prio." : "Priority");
@@ -278,15 +347,15 @@ public final class ModLanguageProvider implements DataProvider {
                 : "Resource id; Enter confirms, Esc cancels.");
         out.accept(prefix + "pipe.tip.power", german ? "Schaltet diesen Kanal an oder aus." : "Switches this channel on or off.");
         out.accept(prefix + "pipe.tip.access", german
-                ? "Seite des angrenzenden Blocks, auf der das Kabel arbeitet. Auto: die Seite, die zum Kabel zeigt."
-                : "Face of the neighbouring block the cable works on. Auto: the face towards the cable.");
-        out.accept(prefix + "pipe.tip.quantity", german ? "Menge pro Durchgang. Mit den Upgrades h\u00f6chstens %s."
-                : "Amount per transfer. At most %s with the installed upgrades.");
+                ? "Seite des angrenzenden Blocks, auf der das Kabel arbeitet. Auto: die Seite, die zum Kabel zeigt. Linksklick: n\u00e4chste Seite, Rechtsklick: vorherige."
+                : "Face of the neighbouring block the cable works on. Auto: the face towards the cable. Left click: next face, right click: previous.");
+        out.accept(prefix + "pipe.tip.quantity", german ? "Menge pro Durchgang: %2$s. Mit den Upgrades h\u00f6chstens %1$s. " + CLICK_HINT_DE
+                : "Amount per transfer: %2$s. At most %1$s with the installed upgrades. " + CLICK_HINT_EN);
         out.accept(prefix + "pipe.tip.delay", german
-                ? "Zeit zwischen zwei Durchg\u00e4ngen: Zahl plus Einheit (t = Ticks, s = Sekunden, m = Minuten). Mit den Upgrades mindestens %s Ticks."
-                : "Time between two transfers: a number and a unit (t = ticks, s = seconds, m = minutes). At least %s ticks with the installed upgrades.");
-        out.accept(prefix + "pipe.tip.unit", german ? "Wechselt die Einheit: Ticks, Sekunden, Minuten."
-                : "Switches the unit: ticks, seconds, minutes.");
+                ? "Zeit zwischen zwei Durchg\u00e4ngen: %2$s Ticks. Die Schritte gelten in der gew\u00e4hlten Einheit (t = Ticks, s = Sekunden, m = Minuten). Mit den Upgrades mindestens %1$s Ticks. " + CLICK_HINT_DE
+                : "Time between two transfers: %2$s ticks. Steps count in the chosen unit (t = ticks, s = seconds, m = minutes). At least %1$s ticks with the installed upgrades. " + CLICK_HINT_EN);
+        out.accept(prefix + "pipe.tip.unit", german ? "Wechselt die Einheit: Ticks, Sekunden, Minuten. Rechtsklick wechselt r\u00fcckw\u00e4rts."
+                : "Switches the unit: ticks, seconds, minutes. Right click goes backwards.");
         out.accept(prefix + "side", german ? "Seite: %s" : "Side: %s");
         out.accept(prefix + "probe_side", german ? "Seite %s: %s" : "Side %s: %s");
         out.accept(prefix + "role.off", german ? "Aus" : "Off");
@@ -304,8 +373,6 @@ public final class ModLanguageProvider implements DataProvider {
         out.accept(prefix + "blacklist", german ? "Blacklist" : "Blacklist");
         out.accept(prefix + "filter_count", german ? "%s (%s)" : "%s (%s)");
         out.accept(prefix + "clear", german ? "Leeren" : "Clear");
-        out.accept(prefix + "frequency", german ? "Frequenz: %s" : "Frequency: %s");
-        out.accept(prefix + "link", german ? "%s: %s" : "%s: %s");
         out.accept(prefix + "copy", german ? "Kopieren" : "Copy");
         out.accept(prefix + "paste", german ? "Einf\u00fcgen" : "Paste");
         out.accept(prefix + "no_upgrades", german ? "Keine Upgrades eingebaut" : "No upgrades installed");
@@ -318,19 +385,14 @@ public final class ModLanguageProvider implements DataProvider {
         out.accept(prefix + "limit_unlimited", german ? "Kein Limit pro Transfer" : "No limit per transfer");
         out.accept(prefix + "max_types", german ? "Item-Sorten pro Transfer: %s" : "Item types per transfer: %s");
         out.accept(prefix + "no_storage", german ? "An dieser Seite h\u00e4ngt kein Lager." : "No storage next to this side.");
-        out.accept(prefix + "coder_hint", german ? "Coder mit gleicher Frequenz in einem digitalen Netz teilen sich ihre Transportnetze." : "Coders with the same frequency in one digital network share their transport networks.");
+        out.accept(prefix + "coder_hint", german ? "Coder, die \u00fcber Netzwerkkabel verbunden sind und ein gemeinsames Netz haben, teilen sich ihre Transportnetze. Ohne Netzwerkkabel tut ein Coder nichts." : "Coders joined by network cables that share a network couple their transport networks. A coder without a network cable does nothing.");
         out.accept(prefix + "tip.role", german ? "Klick wechselt: Pull, Push, Aus." : "Click to cycle: pull, push, off.");
         out.accept(prefix + "tip.distribution", german ? "Klick \u00e4ndert, wie die Ziele bedient werden." : "Click to change how targets are served.");
         out.accept(prefix + "tip.filter_type", german ? "Klick wechselt zwischen Whitelist und Blacklist." : "Click to switch between whitelist and blacklist.");
         out.accept(prefix + "tip.clear", german ? "Entfernt alle Filtereintr\u00e4ge." : "Removes all filter entries.");
         out.accept(prefix + "tip.side", german ? "Wechselt zu einer anderen Seite." : "Switch to another side.");
         out.accept(prefix + "tip.copy", german ? "Kopiert die Einstellungen dieser Seite." : "Copies the settings of this side.");
-        out.accept(prefix + "link.off", german ? "Aus" : "Off");
-        out.accept(prefix + "link.receive", german ? "Empfangen" : "Receive");
-        out.accept(prefix + "link.send", german ? "Senden" : "Send");
-        out.accept(prefix + "link.both", german ? "Beides" : "Both");
         out.accept(prefix + "tip.paste", german ? "Wendet die kopierten Einstellungen an." : "Applies the copied settings.");
-        out.accept(prefix + "tip.link", german ? "Klick wechselt: Empfangen, Senden, Beides, Aus." : "Click to cycle: receive, send, both, off.");
         out.accept(prefix + "upgrades", german ? "Upgrades" : "Upgrades");
         out.accept(prefix + "tip.upgrade_slot", german ? "Gilt nur f\u00fcr diese Anschlussstelle. Maximal %s." : "Applies to this port only. At most %s.");
         out.accept(prefix + "redstone", german ? "Redstone: %s" : "Redstone: %s");
@@ -339,7 +401,7 @@ public final class ModLanguageProvider implements DataProvider {
         out.accept(prefix + "redstone.low", german ? "Ohne Signal" : "Without signal");
         out.accept(prefix + "tip.redstone", german ? "Klick wechselt: Ignorieren, mit Signal, ohne Signal. Gilt f\u00fcr diese Anschlussstelle." : "Click to cycle: ignore, with signal, without signal. Applies to this port.");
         out.accept(prefix + "priority_label", german ? "Priorit\u00e4t" : "Priority");
-        out.accept(prefix + "tip.priority", german ? "Zahl von -9999 bis 9999. Ziele mit h\u00f6herer Zahl werden zuerst bedient." : "A number from -9999 to 9999. Targets with a higher number are served first.");
+        out.accept(prefix + "tip.priority", german ? "Zahl von -99999 bis 99999. Ziele mit h\u00f6herer Zahl werden zuerst bedient. " + CLICK_HINT_DE : "A number from -99999 to 99999. Targets with a higher number are served first. " + CLICK_HINT_EN);
         out.accept(prefix + "tip.name", german ? "Name dieser Anschlussstelle. Leer lassen f\u00fcr den Standardnamen." : "Name of this port. Leave empty for the default name.");
         out.accept(prefix + "tip.role_set", german ? "Pull nimmt aus dem Block, Push gibt in den Block, Aus schaltet die Seite ab." : "Pull takes out of the block, push puts into it, off switches the side off.");
         out.accept(prefix + "tip.role_set_energy", german ? "Push & Pull gibt und nimmt Energie, Pull nimmt nur, Aus schaltet die Seite ab." : "Push & Pull gives and takes energy, pull only takes, off switches the side off.");
@@ -370,7 +432,7 @@ public final class ModLanguageProvider implements DataProvider {
         out.accept("message." + Vectrum.MOD_ID + ".diagnosis_side", german ? "Seite %s (%s):" : "Side %s (%s):");
         out.accept("message." + Vectrum.MOD_ID + ".diagnosis_none",
                 german ? "An dieser Seite h\u00e4ngt kein Lager." : "No storage is attached to this side.");
-        out.accept("message." + Vectrum.MOD_ID + ".diagnosis_wireless", german ? "Funk-Anschluss:" : "Wireless port:");
+        out.accept("message." + Vectrum.MOD_ID + ".diagnosis_wireless", german ? "Wireless Transporter:" : "Wireless transporter:");
     }
 
     private static String upgradeName(UpgradeType type, boolean german) {
@@ -392,8 +454,8 @@ public final class ModLanguageProvider implements DataProvider {
                     : "Shortens the time between two transfers by the same ratio per upgrade, from two seconds down to one tick (up to eight).";
             case TYPES -> german ? "Erlaubt eine Item-Sorte mehr pro \u00dcbergabe (ohne Upgrade: eine)."
                     : "Allows one more item type per transfer (one without upgrades).";
-            case DIMENSION -> german ? "Funk-Anschluss: erlaubt Verbindungen in andere Dimensionen (beide Seiten brauchen es). Schleichen + Rechtsklick nimmt es heraus."
-                    : "Wireless port: allows links to other dimensions (both ends need it). Sneak + right click removes it.";
+            case DIMENSION -> german ? "Wireless Transporter: erlaubt Verbindungen in andere Dimensionen (beide Seiten brauchen es). Schleichen + Rechtsklick nimmt es heraus."
+                    : "Wireless transporter: allows links to other dimensions (both ends need it). Sneak + right click removes it.";
             case SMART -> german ? "Schaltet Filter, Priorit\u00e4t, Seite, Redstone, Kopieren und Einf\u00fcgen und die erweiterten Einstellungen frei (nur ein Upgrade)."
                     : "Unlocks filter, priority, side, redstone, copy and paste and the advanced settings (one per side).";
             case CHANNEL -> german ? "Schaltet einen weiteren Kanal frei (bis zu acht Upgrades, neun Kan\u00e4le)."

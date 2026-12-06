@@ -27,10 +27,10 @@ import net.minecraft.world.phys.Vec3;
 *///?}
 
 /**
- * Wrench. Right click on a cable, endpoint or wireless port cycles the side role (output, input, off); sneaking
+ * Wrench. Right click on a cable, endpoint or wireless transporter cycles the side role (output, input, off); sneaking
  * removes all upgrades of the block.
  *
- * <p>On Forge and NeoForge this also declares the common {@code "wrench"} tool action ({@link #canPerformAction}),
+ * <p>On Forge and NeoForge this also declares the common {@code "wrench"} tool action ({@code canPerformAction}),
  * the de-facto cross-mod convention other wrenches (AE2, Create, EnderIO, Mekanism, ...) check for as well; that
  * makes this item work as a normal wrench on their blocks too. The reverse direction - letting their wrenches
  * operate Vectrum's own cables and ports - is handled by a Forge-side event listener
@@ -77,7 +77,7 @@ public class WrenchItem extends Item {
     /**
      * Applies a wrench click to the block at {@code pos}: for a cable, endpoint or coder side this cycles its role
      * or severs/reconnects a link (sneaking with an upgrade-capable block removes its upgrades instead); for a
-     * wireless port it advances the mode (sneaking raises the frequency). Shared between {@link #useOn} and, on
+     * wireless transporter sneaking takes the upgrades of the clicked face out. Shared between {@link #useOn} and, on
      * Forge/NeoForge, third-party wrenches handled by {@code ForgeWrenchInterop}.
      */
     public static InteractionResult apply(Level level, BlockPos pos, Player player, Vec3 clickLocation,
@@ -100,13 +100,10 @@ public class WrenchItem extends Item {
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if (state.getBlock() instanceof WirelessBlock wireless) {
-            if (!level.isClientSide) {
-                if (player.isSecondaryUseActive()) {
-                    wireless.onWrenchSneak(level, pos, player);
-                } else {
-                    wireless.onWrench(level, pos, player);
-                }
+        if (state.getBlock() instanceof WirelessBlock) {
+            // The settings are in the screen; sneaking takes the upgrades of the clicked face out
+            if (!level.isClientSide && player.isSecondaryUseActive()) {
+                returnUpgrades(level, pos, null, player, clickedFace);
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }

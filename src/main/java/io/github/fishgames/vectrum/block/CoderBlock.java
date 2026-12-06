@@ -2,10 +2,7 @@ package io.github.fishgames.vectrum.block;
 
 import io.github.fishgames.vectrum.Modules;
 import io.github.fishgames.vectrum.core.transport.TransportType;
-import io.github.fishgames.vectrum.world.LevelNetworks;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
@@ -22,8 +19,8 @@ import java.util.List;
  * Coder: bridge between transport networks and the digital network.
  * <ul>
  *   <li>Full block; connects to transport cables (all quantity types) and network cables.</li>
- *   <li>Coders in one digital network with the same frequency share their transport networks.</li>
- *   <li>Wrench: frequency up; wrench + sneak: frequency down (minimum 0, default 0).</li>
+ *   <li>Coders only couple with coders of the same digital network (joined by network cables). Two such coders
+ *   share their transport networks when they belong to a common wireless network, chosen in the coder screen.</li>
  * </ul>
  */
 public class CoderBlock extends ConduitBlock {
@@ -62,23 +59,12 @@ public class CoderBlock extends ConduitBlock {
         return true;
     }
 
+    /** The coder has no side settings; its wireless networks are chosen in its screen. */
     @Override
     public void onWrench(Level level, BlockPos pos, Player player, Direction side) {
-        changeFrequency(level, pos, player, 1);
     }
 
     @Override
     public void onWrenchSneak(Level level, BlockPos pos, Player player) {
-        changeFrequency(level, pos, player, -1);
-    }
-
-    private static void changeFrequency(Level level, BlockPos pos, Player player, int delta) {
-        if (!(level instanceof ServerLevel server)) {
-            return;
-        }
-        LevelNetworks networks = LevelNetworks.get(server);
-        int frequency = Math.max(0, networks.frequency(pos) + delta);
-        networks.setFrequency(pos, frequency);
-        player.displayClientMessage(Component.translatable("message.vectrum.coder_frequency", frequency), true);
     }
 }

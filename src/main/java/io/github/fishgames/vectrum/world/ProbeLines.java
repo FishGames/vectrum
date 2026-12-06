@@ -23,7 +23,7 @@ import java.util.Locale;
  * <ul>
  *   <li>Cable side with storage: side and role, then per type the rate and the reasons.</li>
  *   <li>Redstone cable: side, role and signal strength.</li>
- *   <li>Wireless port: frequency, then per type the reasons.</li>
+ *   <li>Wireless transporter: its networks, then per type the reasons.</li>
  *   <li>Coder: frequency.</li>
  * </ul>
  */
@@ -40,11 +40,26 @@ public final class ProbeLines {
     public static List<Component> of(ServerLevel level, BlockPos pos, Vec3 hit, Direction face) {
         List<Component> lines = new ArrayList<>();
         BlockState state = level.getBlockState(pos);
+        LevelNetworks networks = LevelNetworks.get(level);
+        if (state.getBlock() instanceof io.github.fishgames.vectrum.block.WirelessBlock) {
+            java.util.Set<Integer> chosen = WirelessRegistry.get(level).networksOf(level, pos);
+            lines.add(chosen.isEmpty() ? Component.translatable("message.vectrum.wireless_no_network")
+                    : Component.translatable("message.vectrum.wireless_info", chosen.size(),
+                    WirelessRegistry.get(level).describe(chosen)));
+            long now = level.getGameTime();
+            for (PortDiagnosis.Entry entry : PortDiagnosis.ofWireless(level, pos)) {
+                double rate = 0;
+                for (Direction side : Sides.ALL) {
+                    rate += networks.rate(pos, side, entry.type(), now);
+                }
+                lines.add(line(entry, rate));
+            }
+            return lines;
+        }
         EndpointKind kind = EndpointMenu.kindOf(state);
         if (kind == null) {
             return lines;
         }
-        LevelNetworks networks = LevelNetworks.get(level);
         switch (kind) {
             case CABLE, ENERGY_CABLE, REDSTONE -> {
                 ConduitBlock conduit = (ConduitBlock) state.getBlock();
@@ -67,20 +82,8 @@ public final class ProbeLines {
                     }
                 }
             }
-            case WIRELESS -> {
-                lines.add(Component.translatable("message.vectrum.coder_frequency",
-                        WirelessRegistry.get(level).frequency(level, pos)));
-                long now = level.getGameTime();
-                for (PortDiagnosis.Entry entry : PortDiagnosis.ofWireless(level, pos)) {
-                    double rate = 0;
-                    for (Direction side : Sides.ALL) {
-                        rate += networks.rate(pos, side, entry.type(), now);
-                    }
-                    lines.add(line(entry, rate));
-                }
-            }
-            case CODER -> lines.add(Component.translatable("message.vectrum.coder_frequency",
-                    networks.frequency(pos)));
+            case CODER -> lines.add(Component.translatable("message.vectrum.coder_networks",
+                    WirelessRegistry.get(level).describe(WirelessRegistry.get(level).networksOf(level, pos))));
         }
         return lines;
     }

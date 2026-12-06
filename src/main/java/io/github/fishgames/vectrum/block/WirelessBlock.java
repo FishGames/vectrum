@@ -1,12 +1,11 @@
 package io.github.fishgames.vectrum.block;
 
 import io.github.fishgames.vectrum.Modules;
+import io.github.fishgames.vectrum.gui.PipeMenu;
 import io.github.fishgames.vectrum.core.config.VectrumConfig;
 import io.github.fishgames.vectrum.core.network.NodeKind;
-import io.github.fishgames.vectrum.gui.EndpointMenu;
 import io.github.fishgames.vectrum.core.transport.TransportType;
 import io.github.fishgames.vectrum.core.upgrade.UpgradeType;
-import io.github.fishgames.vectrum.core.wireless.LinkMode;
 import io.github.fishgames.vectrum.logistics.WirelessTransport;
 import io.github.fishgames.vectrum.logistics.WorkBudget;
 import io.github.fishgames.vectrum.transfer.Ports;
@@ -15,8 +14,7 @@ import io.github.fishgames.vectrum.world.LevelNetworks;
 import io.github.fishgames.vectrum.world.Sides;
 import io.github.fishgames.vectrum.world.WirelessRegistry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -33,24 +31,28 @@ import net.minecraft.world.ticks.TickPriority;
 import java.util.List;
 
 /**
- * Wireless port block: no block entity; frequency and modes live in the {@link WirelessRegistry}.
+ * Wireless transporter block: no block entity; its networks live in the {@link WirelessRegistry}, its settings are
+ * channels per side like the cables' (see {@link PipeMenu}).
  * <ul>
  *   <li>Full block; connects to cables of all quantity types and to coders as an endpoint of their networks.</li>
- *   <li>A sending port passes the goods of its cable network to all receivers of the frequency; a receiving port
- *       offers the targets of its cable network to all senders of the frequency.</li>
- *   <li>Blocks with the same frequency form one group, across dimensions.</li>
- *   <li>Mode per type: send, receive, both or off.</li>
- *   <li>Filter, priority and distribution mode per side, as on cables.</li>
+ *   <li>Every channel has a type and a role: <em>pull</em> sends (from the storage at the side, or the goods of the
+ *       cable network at the side), <em>push</em> receives (into the storage, or into the cable network). The default
+ *       is to receive.</li>
+ *   <li>Transporters that share a wireless network reach each other, across dimensions; a transporter can belong to
+ *       any number of networks.</li>
  *   <li>Links across dimensions need the dimension upgrade at both ends.</li>
- *   <li>Throughput per transfer and source side: {@link #UNLIMITED}.</li>
+ *   <li>Throughput per transfer and source side: {@link #UNLIMITED}; a channel can lower it with its quantity.</li>
  * </ul>
  */
-public class WirelessBlock extends Block implements NetworkBlock {
-    /** Transport types carried by wireless ports. */
+public class WirelessBlock extends Block implements NetworkBlock, ChannelBlock {
+    /** Transport types carried by wireless transporters. */
     public static final List<TransportType> TYPES = Modules.quantityTypes();
 
     /** Throughput per transfer and source side. */
     public static final long UNLIMITED = Integer.MAX_VALUE;
+
+    /** Role of a channel that has none chosen: it receives. */
+    public static final EndpointMode DEFAULT_ROLE = EndpointMode.TARGET;
 
     public WirelessBlock(Properties properties) {
         super(properties);
@@ -92,15 +94,106 @@ public class WirelessBlock extends Block implements NetworkBlock {
         }
     }
 
-    /** Message suffix ", Gas: <mode>, Source: <mode>, ..." for the modules that are on; empty without modules. */
-    public static Component moduleSuffix(WirelessRegistry registry, ServerLevel level, BlockPos pos) {
-        MutableComponent suffix = Component.empty();
-        for (TransportType type : Modules.moduleTypes()) {
-            String name = type.id().substring(type.id().indexOf(':') + 1);
-            suffix.append(Component.literal(", ")).append(Component.translatable("type.vectrum." + name))
-                    .append(": ").append(Component.translatable("link.vectrum." + registry.mode(level, pos, type).id()));
+    // Channels
+
+    @Override
+    public boolean channels() {
+        return true;
+    }
+
+    @Override
+    public LevelNetworks.Gating gating() {
+        return LevelNetworks.Gating.CHANNEL;
+    }
+
+    @Override
+    public boolean hasTypeChoice() {
+        return true;
+    }
+
+    @Override
+    public boolean isWireless() {
+        return true;
+    }
+
+    @Override
+    public EndpointMode defaultMode(Level level, BlockPos neighbour, TransportType type) {
+        return DEFAULT_ROLE;
+    }
+
+    /**
+     * Type of a channel: the chosen one, otherwise the first type the neighbour offers (a cable that carries it, or a
+     * storage at the access face), otherwise the first type of the block.
+     */
+    @Override
+    public TransportType channelType(LevelNetworks networks, Level level, BlockPos pos, Direction side, int channel) {
+        String chosen = networks.settings(pos, side, channel).type();
+        for (TransportType type : TYPES) {
+            if (type.id().equals(chosen)) {
+                return type;
+            }
         }
-        return suffix;
+        BlockPos neighbour = pos.relative(side);
+        if (level.hasChunkAt(neighbour)) {
+            Direction face = LevelNetworks.accessFace(networks.effectiveSettings(pos, side, channel, gating()), side);
+            for (TransportType type : TYPES) {
+                if (level.getBlockState(neighbour).getBlock() instanceof ConduitBlock conduit && conduit.carries(type)
+                        || Ports.find(type, level, neighbour, face) != null) {
+                    return type;
+                }
+            }
+        }
+        return TYPES.get(0);
+    }
+
+    /**
+     * Whether a side that faces a cable carrying {@code type} has an enabled channel of that type with the role.
+     * Such a channel connects the cable network to the wireless networks: pull passes the goods of the cable network
+     * on, push offers the targets of the cable network.
+     *
+     * @param wanted {@link EndpointMode#SOURCE} for sending, {@link EndpointMode#TARGET} for receiving
+     */
+    public boolean cableChannel(LevelNetworks networks, Level level, BlockPos pos, TransportType type,
+                                EndpointMode wanted) {
+        for (Direction side : Sides.ALL) {
+            BlockPos neighbour = pos.relative(side);
+            if (!level.hasChunkAt(neighbour)
+                    || !(level.getBlockState(neighbour).getBlock() instanceof ConduitBlock conduit)
+                    || !conduit.carries(type)) {
+                continue;
+            }
+            int channels = io.github.fishgames.vectrum.core.upgrade.UpgradeEffects.channels(networks.upgrades(pos, side));
+            for (int channel = 0; channel < channels; channel++) {
+                if (type.equals(channelType(networks, level, pos, side, channel))
+                        && networks.channelRole(pos, side, channel, DEFAULT_ROLE) == wanted) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether any side has an enabled channel of {@code type} with the role: pull sends, push receives. */
+    public boolean hasChannel(LevelNetworks networks, Level level, BlockPos pos, TransportType type,
+                              EndpointMode wanted) {
+        for (Direction side : Sides.ALL) {
+            int channels = io.github.fishgames.vectrum.core.upgrade.UpgradeEffects.channels(networks.upgrades(pos, side));
+            for (int channel = 0; channel < channels; channel++) {
+                if (networks.channelRole(pos, side, channel, DEFAULT_ROLE) == wanted
+                        && type.equals(channelType(networks, level, pos, side, channel))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void refresh(Level level, BlockPos pos) {
+        if (level instanceof ServerLevel server) {
+            syncGraph(server, pos, false);
+            wake(server, pos);
+        }
     }
 
     // Tick
@@ -111,6 +204,7 @@ public class WirelessBlock extends Block implements NetworkBlock {
         super.onPlace(state, level, pos, oldState, isMoving);
         if (level instanceof ServerLevel server) {
             WirelessRegistry.get(server).register(server, pos);
+            LevelNetworks.get(server).markWireless(pos);
             syncGraph(server, pos, true);
             server.scheduleTick(pos, this, startDelay(pos));
         }
@@ -126,6 +220,7 @@ public class WirelessBlock extends Block implements NetworkBlock {
                 networks.remove(type, pos);
             }
             networks.clearSettings(pos);
+            networks.unmarkWireless(pos);
             int[] installed = networks.takeUpgrades(pos);
             for (UpgradeType upgrade : UpgradeType.VALUES) {
                 if (installed[upgrade.ordinal()] > 0) {
@@ -183,6 +278,7 @@ public class WirelessBlock extends Block implements NetworkBlock {
             return;
         }
         LevelNetworks networks = LevelNetworks.get(level);
+        networks.markWireless(pos);
         int rest = networks.restTicks(pos, level.getGameTime());
         if (rest > 0) {
             level.scheduleTick(pos, this, rest);
@@ -191,7 +287,7 @@ public class WirelessBlock extends Block implements NetworkBlock {
         if (networks.refreshDue(pos, level.getGameTime())) {
             syncGraph(level, pos, false);
         }
-        long moved = WirelessTransport.run(level, networks, pos);
+        long moved = WirelessTransport.run(level, networks, pos, this);
         if (moved == WirelessTransport.NOT_SENDING) {
             return;
         }
@@ -219,7 +315,7 @@ public class WirelessBlock extends Block implements NetworkBlock {
         return interval + WorkBudget.phase(pos, interval);
     }
 
-    /** Empty-hand click on the main hand: opens the wireless screen with the clicked face as the side. */
+    /** Empty-hand click on the main hand: opens the screen of the clicked face. */
     @Override
     @SuppressWarnings("deprecation")
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
@@ -228,36 +324,8 @@ public class WirelessBlock extends Block implements NetworkBlock {
             return InteractionResult.PASS;
         }
         if (level instanceof ServerLevel server && player instanceof ServerPlayer serverPlayer) {
-            EndpointMenu.open(serverPlayer, server, pos, hit.getDirection());
+            PipeMenu.open(serverPlayer, server, pos, hit.getDirection());
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
-    }
-
-    // Wrench
-
-    /** Wrench: advances the mode of all types together. */
-    public void onWrench(Level level, BlockPos pos, Player player) {
-        if (!(level instanceof ServerLevel server)) {
-            return;
-        }
-        WirelessRegistry registry = WirelessRegistry.get(server);
-        LinkMode next = registry.mode(server, pos, TYPES.get(0)).next();
-        for (TransportType type : TYPES) {
-            registry.setMode(server, pos, type, next);
-        }
-        wake(server, pos);
-        player.displayClientMessage(Component.translatable("message.vectrum.wireless_mode",
-                Component.translatable("link.vectrum." + next.id())), true);
-    }
-
-    /** Wrench + sneak: frequency up by one. */
-    public void onWrenchSneak(Level level, BlockPos pos, Player player) {
-        if (!(level instanceof ServerLevel server)) {
-            return;
-        }
-        WirelessRegistry registry = WirelessRegistry.get(server);
-        int frequency = registry.frequency(server, pos) + 1;
-        registry.setFrequency(server, pos, frequency);
-        player.displayClientMessage(Component.translatable("message.vectrum.coder_frequency", frequency), true);
     }
 }

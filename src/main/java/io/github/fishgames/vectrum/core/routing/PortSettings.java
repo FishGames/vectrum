@@ -16,9 +16,12 @@ import java.util.Objects;
  *                 ordinal; {@link #AUTO_ACCESS} = the face towards the cable
  * @param quantity units per transfer; 0 = as many as the upgrades allow
  * @param delay    ticks between two transfers; 0 = as fast as the upgrades allow
+ * @param type     transport type id of the channel on blocks that carry several types; empty = chosen from the
+ *                 storage next to the side
  */
 public record PortSettings(int priority, DistributionMode mode, ResourceFilter filter, RedstoneMode redstone,
-                           String name, Boolean enabled, ChannelRole role, int access, long quantity, int delay) {
+                           String name, Boolean enabled, ChannelRole role, int access, long quantity, int delay,
+                           String type) {
     /** Longest name a player can give. */
     public static final int MAX_NAME_LENGTH = 24;
     /** Value of {@link #access} for the face towards the cable. */
@@ -37,12 +40,19 @@ public record PortSettings(int priority, DistributionMode mode, ResourceFilter f
                 ? AUTO_ACCESS : access;
         quantity = Math.max(0, quantity);
         delay = Math.max(0, delay);
+        type = type == null ? "" : type;
+    }
+
+    /** Settings without a chosen transport type. */
+    public PortSettings(int priority, DistributionMode mode, ResourceFilter filter, RedstoneMode redstone,
+                        String name, Boolean enabled, ChannelRole role, int access, long quantity, int delay) {
+        this(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, "");
     }
 
     /** Settings without the channel fields: no chosen state, role or access, no quantity or delay limit. */
     public PortSettings(int priority, DistributionMode mode, ResourceFilter filter, RedstoneMode redstone,
                         String name) {
-        this(priority, mode, filter, redstone, name, null, ChannelRole.DEFAULT, AUTO_ACCESS, 0, 0);
+        this(priority, mode, filter, redstone, name, null, ChannelRole.DEFAULT, AUTO_ACCESS, 0, 0, "");
     }
 
     /** Trimmed and cut to {@link #MAX_NAME_LENGTH}; {@code null} becomes empty. */
@@ -64,44 +74,48 @@ public record PortSettings(int priority, DistributionMode mode, ResourceFilter f
     }
 
     public PortSettings withPriority(int priority) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 
     public PortSettings withMode(DistributionMode mode) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 
     public PortSettings withFilter(ResourceFilter filter) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 
     public PortSettings withRedstone(RedstoneMode redstone) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 
     public PortSettings withName(String name) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 
     /** Stores the state; a state equal to the default of {@code channel} is stored as unchosen. */
     public PortSettings withEnabled(boolean on, int channel) {
         Boolean stored = on == (channel == 0) ? null : on;
-        return new PortSettings(priority, mode, filter, redstone, name, stored, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, stored, role, access, quantity, delay, type);
     }
 
     public PortSettings withRole(ChannelRole role) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 
     public PortSettings withAccess(int access) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 
     public PortSettings withQuantity(long quantity) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 
     public PortSettings withDelay(int delay) {
-        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay);
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
+    }
+
+    public PortSettings withType(String type) {
+        return new PortSettings(priority, mode, filter, redstone, name, enabled, role, access, quantity, delay, type);
     }
 }

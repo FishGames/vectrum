@@ -10,7 +10,7 @@ import java.util.Objects;
 
 /**
  * Sparse table of upgrades per port; only blocks with at least one upgrade are stored.
- * A cable has one set per side (slots 0 to 5); a device without sides, such as the wireless port, uses
+ * A cable has one set per side (slots 0 to 5); a device without sides, such as the wireless transporter, uses
  * {@link #BLOCK}.
  */
 public final class UpgradeTable {

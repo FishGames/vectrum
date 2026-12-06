@@ -222,6 +222,13 @@ final class PortCommands {
             return 0;
         }
         return withPort(context, (networks, pos, side) -> {
+            if (context.getSource().getLevel().getBlockState(pos).getBlock() instanceof WirelessBlock wireless) {
+                networks.setMode(pos, side, mode);
+                wireless.refresh(context.getSource().getLevel(), pos);
+                context.getSource().sendSuccess(() -> Component.translatable("command.vectrum.port.role",
+                        pos.toShortString(), sideName(side), Component.translatable(mode.translationKey())), true);
+                return 1;
+            }
             if (!(context.getSource().getLevel().getBlockState(pos).getBlock() instanceof ConduitBlock conduit)) {
                 context.getSource().sendFailure(Component.translatable("command.vectrum.not_a_network_block",
                         pos.toShortString()));

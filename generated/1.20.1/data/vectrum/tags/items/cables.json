@@ -1,22 +1,22 @@
 {
   "replace": false,
   "values": [
-    "vectrum:item_cable",
-    "vectrum:fluid_cable",
+    "vectrum:item_pipe",
+    "vectrum:fluid_pipe",
     "vectrum:energy_cable",
     "vectrum:redstone_cable",
-    "vectrum:universal_cable",
-    "vectrum:digital_cable",
+    "vectrum:universal_pipe",
+    "vectrum:network_cable",
     {
-      "id": "vectrum:gas_cable",
+      "id": "vectrum:gas_pipe",
       "required": false
     },
     {
-      "id": "vectrum:source_cable",
+      "id": "vectrum:source_pipe",
       "required": false
     },
     {
-      "id": "vectrum:heat_cable",
+      "id": "vectrum:heat_pipe",
       "required": false
     }
   ]

@@ -12,7 +12,6 @@ import io.github.fishgames.vectrum.core.config.VectrumConfig;
 import io.github.fishgames.vectrum.core.network.Network;
 import io.github.fishgames.vectrum.core.routing.PortSettings;
 import io.github.fishgames.vectrum.core.transport.TransportType;
-import io.github.fishgames.vectrum.core.wireless.LinkMode;
 import io.github.fishgames.vectrum.logistics.Filters;
 import io.github.fishgames.vectrum.logistics.Target;
 import io.github.fishgames.vectrum.transfer.Port;
@@ -28,10 +27,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Flow diagnosis of port sides and wireless ports.
+ * Flow diagnosis of port sides and wireless transporters.
  * <ul>
  * <li>{@link #ofSide}: one entry per transport type with a storage at the side</li>
- * <li>{@link #ofWireless}: one entry per transport type whose link mode is not off</li>
+ * <li>{@link #ofWireless}: one entry per transport type with a sending or receiving channel</li>
  * <li>{@link #text}: reasons as a translatable line</li>
  * </ul>
  */
@@ -91,7 +90,10 @@ public final class PortDiagnosis {
         }
         LevelNetworks networks = LevelNetworks.get(level);
         EndpointMode mode = conduit.effectiveMode(networks, level, pos, side);
-        for (TransportType type : conduit.transportTypes()) {
+        // A universal pipe is explained for the type of its first channel
+        List<TransportType> shown = conduit.hasTypeChoice()
+                ? List.of(conduit.channelType(networks, level, pos, side, 0)) : conduit.transportTypes();
+        for (TransportType type : shown) {
             Port port = Ports.find(type, level, neighbour, side.getOpposite());
             if (port == null) {
                 continue;
@@ -169,33 +171,38 @@ public final class PortDiagnosis {
     }
 
     /**
-     * Diagnosis of a wireless port: one entry per type with a link mode other than off.
+     * Diagnosis of a wireless transporter: one entry per type that has a sending or receiving channel.
      * <ul>
-     * <li>sending or both: {@link Diagnosis#forSource} over the receivers of the frequency</li>
+     * <li>no wireless network chosen: {@link FlowReason#NO_NETWORK}</li>
+     * <li>a sending channel: {@link Diagnosis#forSource} over the receivers of its networks</li>
      * <li>receiving only: {@link FlowReason#NO_SOURCE} without another sender, otherwise recent deliveries</li>
      * </ul>
      */
     public static List<Entry> ofWireless(ServerLevel level, BlockPos pos) {
         List<Entry> result = new ArrayList<>();
-        if (!(level.getBlockState(pos).getBlock() instanceof WirelessBlock)) {
+        if (!(level.getBlockState(pos).getBlock() instanceof WirelessBlock block)) {
             return result;
         }
         WirelessRegistry registry = WirelessRegistry.get(level);
         LevelNetworks networks = LevelNetworks.get(level);
-        int frequency = registry.frequency(level, pos);
+        java.util.Set<Integer> chosen = registry.networksOf(level, pos);
         long now = level.getGameTime();
         for (TransportType type : WirelessBlock.TYPES) {
-            LinkMode mode = registry.mode(level, pos, type);
-            if (mode == LinkMode.OFF) {
-                result.add(new Entry(type, List.of(FlowReason.SIDE_OFF)));
+            boolean sends = block.hasChannel(networks, level, pos, type, EndpointMode.SOURCE);
+            boolean receives = block.hasChannel(networks, level, pos, type, EndpointMode.TARGET);
+            if (!sends && !receives) {
                 continue;
             }
-            if (mode.sends()) {
+            if (chosen.isEmpty()) {
+                result.add(new Entry(type, List.of(FlowReason.NO_NETWORK)));
+                continue;
+            }
+            if (sends) {
                 result.add(new Entry(type, Diagnosis.forSource(wirelessSource(level, registry, networks, type, pos,
-                        frequency, now))));
+                        chosen, now))));
                 continue;
             }
-            int senders = registry.senderCount(frequency, type, WirelessRegistry.coord(level, pos));
+            int senders = registry.senderCount(level.getServer(), type, chosen, WirelessRegistry.coord(level, pos));
             boolean recent = false;
             for (Direction side : Sides.ALL) {
                 long received = networks.lastReceived(pos, side, type);
@@ -207,8 +214,9 @@ public final class PortDiagnosis {
     }
 
     private static SourceFacts wirelessSource(ServerLevel level, WirelessRegistry registry, LevelNetworks networks,
-                                              TransportType type, BlockPos pos, int frequency, long now) {
-        WirelessRegistry.Receivers receivers = registry.receivers(level.getServer(), type, frequency, level,
+                                              TransportType type, BlockPos pos, java.util.Set<Integer> chosen,
+                                              long now) {
+        WirelessRegistry.Receivers receivers = registry.receivers(level.getServer(), type, chosen, level,
                 networks.blockUpgrades(pos));
         boolean anySource = false;
         boolean allEmpty = true;

@@ -22,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Upgrade item. Right click on a cable, endpoint or wireless port installs one upgrade (stored in {@link LevelNetworks}).
+ * Upgrade item. Right click on a cable, endpoint or wireless transporter installs one upgrade (stored in {@link LevelNetworks}).
  */
 public class UpgradeItem extends Item {
     private final UpgradeType type;
@@ -46,7 +46,7 @@ public class UpgradeItem extends Item {
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         if (wirelessPort) {
-            return useOnWirelessPort(context, server, pos);
+            return useOnWirelessTransporter(context, server, pos);
         }
         ConduitBlock conduit = (ConduitBlock) state.getBlock();
 
@@ -82,21 +82,24 @@ public class UpgradeItem extends Item {
     }
 
     /** Installs, or with sneaking removes, a wireless upgrade. */
-    private InteractionResult useOnWirelessPort(UseOnContext context, ServerLevel server, BlockPos pos) {
+    private InteractionResult useOnWirelessTransporter(UseOnContext context, ServerLevel server, BlockPos pos) {
         Player player = context.getPlayer();
         Component name = Component.translatable(getDescriptionId());
-        if (!type.wireless()) {
+        if (!type.fits(UpgradeType.Kind.WIRELESS)) {
             tell(player, Component.translatable("message.vectrum.upgrade_not_supported"));
             return InteractionResult.CONSUME;
         }
         LevelNetworks networks = LevelNetworks.get(server);
-        Upgrades installed = networks.blockUpgrades(pos);
+        // The dimension upgrade belongs to the block, smart and channel to the clicked face
+        boolean blockLevel = type == UpgradeType.DIMENSION;
+        Direction face = context.getClickedFace();
+        Upgrades installed = blockLevel ? networks.blockUpgrades(pos) : networks.upgrades(pos, face);
         if (player != null && player.isSecondaryUseActive()) {
             if (installed.count(type) == 0) {
                 tell(player, Component.translatable("message.vectrum.upgrades_none"));
                 return InteractionResult.CONSUME;
             }
-            networks.setBlockUpgrades(pos, installed.with(type, installed.count(type) - 1));
+            setUpgrades(networks, pos, face, blockLevel, installed.with(type, installed.count(type) - 1));
             ItemStack returned = new ItemStack(this);
             if (!player.getInventory().add(returned) && !returned.isEmpty()) {
                 player.drop(returned, false);
@@ -109,13 +112,22 @@ public class UpgradeItem extends Item {
             return InteractionResult.CONSUME;
         }
         Upgrades updated = installed.with(type, installed.count(type) + 1);
-        networks.setBlockUpgrades(pos, updated);
+        setUpgrades(networks, pos, face, blockLevel, updated);
         if (player == null || !player.getAbilities().instabuild) {
             context.getItemInHand().shrink(1);
         }
         tell(player, Component.translatable("message.vectrum.upgrade_added", name, updated.count(type),
                 type.maxCount()));
         return InteractionResult.CONSUME;
+    }
+
+    private static void setUpgrades(LevelNetworks networks, BlockPos pos, Direction face, boolean blockLevel,
+                                    Upgrades upgrades) {
+        if (blockLevel) {
+            networks.setBlockUpgrades(pos, upgrades);
+        } else {
+            networks.setUpgrades(pos, face, upgrades);
+        }
     }
 
     private static void tell(@Nullable Player player, Component message) {

@@ -26,7 +26,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
 
 /**
- * Diagnostic tool. Right click on a cable, endpoint or wireless port shows network id, size, input and output counts
+ * Diagnostic tool. Right click on a cable, endpoint or wireless transporter shows network id, size, input and output counts
  * and throughput (or frequency information); changes nothing.
  */
 public class DiagnosticItem extends Item {
@@ -46,14 +46,11 @@ public class DiagnosticItem extends Item {
                 sendDiagnosis(player, Component.translatable("message.vectrum.diagnosis_wireless"),
                         PortDiagnosis.ofWireless(server, pos));
                 WirelessRegistry registry = WirelessRegistry.get(server);
-                int frequency = registry.frequency(server, pos);
-                player.displayClientMessage(Component.translatable("message.vectrum.wireless_info", frequency,
-                        registry.memberCount(frequency),
-                        Component.translatable("link.vectrum." + registry.mode(server, pos, TransportType.ITEM).id()),
-                        Component.translatable("link.vectrum." + registry.mode(server, pos, TransportType.FLUID).id()),
-                        Component.translatable("link.vectrum." + registry.mode(server, pos, TransportType.ENERGY).id()),
-                        WirelessBlock.moduleSuffix(registry, server, pos)),
-                        true);
+                java.util.Set<Integer> chosen = registry.networksOf(server, pos);
+                player.displayClientMessage(chosen.isEmpty()
+                        ? Component.translatable("message.vectrum.wireless_no_network")
+                        : Component.translatable("message.vectrum.wireless_info", chosen.size(),
+                        chosen.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "))), true);
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
@@ -72,8 +69,9 @@ public class DiagnosticItem extends Item {
                     }
                     player.displayClientMessage(describe(server, networks, TransportType.DIGITAL, pos)
                             .copy().append(Component.literal("  |  ")
-                                    .append(Component.translatable("message.vectrum.coder_frequency",
-                                            networks.frequency(pos)))), true);
+                                    .append(Component.translatable("message.vectrum.coder_networks",
+                                            WirelessRegistry.get(server).describe(
+                                                    WirelessRegistry.get(server).networksOf(server, pos))))), true);
                     return InteractionResult.sidedSuccess(level.isClientSide);
                 }
                 for (TransportType type : network.transportTypes()) {
@@ -123,12 +121,8 @@ public class DiagnosticItem extends Item {
             return Component.translatable("message.vectrum.network_none");
         }
         if (type.behavior() == TransportType.Behavior.CONNECTION) {
-            StringBuilder frequencies = new StringBuilder();
-            for (int frequency : networks.digitalFrequencies(pos)) {
-                frequencies.append(frequencies.length() == 0 ? "" : ", ").append(frequency);
-            }
-            return Component.translatable("message.vectrum.network_digital",
-                    found.id(), found.size(), found.endpointCount(), frequencies.toString());
+            return Component.translatable("message.vectrum.network_digital", found.id(), found.size(),
+                    found.endpointCount(), WirelessRegistry.get(server).describe(networks.digitalNetworks(server, pos)));
         }
         if (type.behavior() == TransportType.Behavior.SIGNAL) {
             int[] sides = Signals.countSides(server, found);

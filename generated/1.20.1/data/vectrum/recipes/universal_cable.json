@@ -1,21 +1,24 @@
 {
+  "conditions": [
+    {
+      "type": "forge:false"
+    }
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "vectrum_removed_upgrade"
+      ]
+    }
+  ],
   "type": "minecraft:crafting_shapeless",
-  "category": "redstone",
   "ingredients": [
     {
-      "item": "vectrum:item_cable"
-    },
-    {
-      "item": "vectrum:fluid_cable"
-    },
-    {
-      "item": "vectrum:energy_cable"
-    },
-    {
-      "item": "minecraft:gold_ingot"
+      "item": "minecraft:stone"
     }
   ],
   "result": {
-    "item": "vectrum:universal_cable"
+    "item": "minecraft:stone"
   }
 }

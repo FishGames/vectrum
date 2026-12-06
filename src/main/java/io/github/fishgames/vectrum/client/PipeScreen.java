@@ -3,17 +3,11 @@ package io.github.fishgames.vectrum.client;
 import io.github.fishgames.vectrum.Vectrum;
 import io.github.fishgames.vectrum.gui.PipeMenu;
 import io.github.fishgames.vectrum.net.VectrumNet;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.narration.NarratedElementType;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -23,11 +17,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 
-import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
- * Screen of the single-type cables.
+ * Screen of the quantity cables (single-type cables and the universal pipe).
  * <ul>
  *   <li>Main panel: power switch, mode, access side, quantity, delay, priority, redstone and the settings page.</li>
  *   <li>Tabs above the panel select the channel; the filter panel hangs left, the upgrade column right.</li>
@@ -87,205 +79,14 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         }
     }
 
-    /**
-     * Light text field with its own drawing: dark text without shadow on a light sunken background, selection with
-     * shift, select all, copy, paste and cut. Enter and tab end the input.
-     */
-    private static final class LightBox extends AbstractWidget {
-        private final Font font;
-        private String value = "";
-        private int cursor;
-        private int anchor;
-        private int scroll;
-        private int maxLength = 32;
-        private int blink;
-        private Predicate<String> filter = text -> true;
-        private Consumer<String> responder = text -> {
-        };
-
-        LightBox(Font font, int x, int y, int width, int height, Component name) {
-            super(x, y, width, height, name);
-            this.font = font;
-        }
-
-        void setMaxLength(int length) {
-            this.maxLength = length;
-        }
-
-        void setFilter(Predicate<String> filter) {
-            this.filter = filter;
-        }
-
-        void setResponder(Consumer<String> responder) {
-            this.responder = responder;
-        }
-
-        String getValue() {
-            return value;
-        }
-
-        void setValue(String text) {
-            String shown = text.length() > maxLength ? text.substring(0, maxLength) : text;
-            if (filter.test(shown)) {
-                value = shown;
-                cursor = anchor = value.length();
-                scroll = 0;
-                responder.accept(value);
-            }
-        }
-
-        void tick() {
-            blink++;
-        }
-
-        boolean canConsumeInput() {
-            return visible && active && isFocused();
-        }
-
-        private int innerWidth() {
-            return width - 6;
-        }
-
-        private void select(int newCursor, boolean extend) {
-            cursor = Mth.clamp(newCursor, 0, value.length());
-            if (!extend) {
-                anchor = cursor;
-            }
-            blink = 0;
-        }
-
-        private boolean insert(String text) {
-            int from = Math.min(cursor, anchor);
-            int to = Math.max(cursor, anchor);
-            String next = value.substring(0, from) + text + value.substring(to);
-            if (next.length() > maxLength || !filter.test(next)) {
-                return false;
-            }
-            value = next;
-            cursor = anchor = from + text.length();
-            blink = 0;
-            responder.accept(value);
-            return true;
-        }
-
-        private void deleteSelectionOr(int direction) {
-            if (cursor != anchor) {
-                insert("");
-            } else {
-                int target = cursor + direction;
-                if (target >= 0 && target <= value.length()) {
-                    anchor = target;
-                    insert("");
-                }
-            }
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            boolean over = visible && active && clicked(mouseX, mouseY);
-            if (!over) {
-                setFocused(false);
-                return false;
-            }
-            if (button == 0) {
-                setFocused(true);
-                String shown = font.plainSubstrByWidth(value.substring(scroll), (int) mouseX - (getX() + 3));
-                select(scroll + shown.length(), Screen.hasShiftDown());
-            }
-            return true;
-        }
-
-        @Override
-        public void playDownSound(SoundManager manager) {
-            // A text field makes no click sound
-        }
-
-        @Override
-        public boolean charTyped(char codePoint, int modifiers) {
-            if (!canConsumeInput() || !SharedConstants.isAllowedChatCharacter(codePoint)) {
-                return false;
-            }
-            insert(Character.toString(codePoint));
-            return true;
-        }
-
-        @Override
-        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-            if (!canConsumeInput()) {
-                return false;
-            }
-            boolean shift = Screen.hasShiftDown();
-            if (Screen.isSelectAll(keyCode)) {
-                anchor = 0;
-                cursor = value.length();
-                return true;
-            }
-            if (Screen.isCopy(keyCode) || Screen.isCut(keyCode)) {
-                if (cursor != anchor) {
-                    Minecraft.getInstance().keyboardHandler.setClipboard(
-                            value.substring(Math.min(cursor, anchor), Math.max(cursor, anchor)));
-                    if (Screen.isCut(keyCode)) {
-                        insert("");
-                    }
-                }
-                return true;
-            }
-            if (Screen.isPaste(keyCode)) {
-                insert(SharedConstants.filterText(Minecraft.getInstance().keyboardHandler.getClipboard()));
-                return true;
-            }
-            switch (keyCode) {
-                case 259 -> deleteSelectionOr(-1);
-                case 261 -> deleteSelectionOr(1);
-                case 263 -> select(cursor != anchor && !shift ? Math.min(cursor, anchor) : cursor - 1, shift);
-                case 262 -> select(cursor != anchor && !shift ? Math.max(cursor, anchor) : cursor + 1, shift);
-                case 268 -> select(0, shift);
-                case 269 -> select(value.length(), shift);
-                case 257, 335, 258 -> setFocused(false);
-                default -> {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            GuiPanels.field(graphics, getX(), getY(), width, height, isFocused());
-            // Keep the cursor inside the visible part
-            scroll = Math.min(scroll, cursor);
-            while (scroll < cursor && font.width(value.substring(scroll, cursor)) > innerWidth() - 1) {
-                scroll++;
-            }
-            String shown = font.plainSubstrByWidth(value.substring(scroll), innerWidth());
-            int textX = getX() + 3;
-            int textY = getY() + (height - 8) / 2;
-            int from = Mth.clamp(Math.min(cursor, anchor) - scroll, 0, shown.length());
-            int to = Mth.clamp(Math.max(cursor, anchor) - scroll, 0, shown.length());
-            if (from < to) {
-                graphics.fill(textX + font.width(shown.substring(0, from)), getY() + 2,
-                        textX + font.width(shown.substring(0, to)), getY() + height - 2, 0xFFA9C8EC);
-            }
-            graphics.drawString(font, shown, textX, textY, active ? 0xFF303030 : 0xFF707070, false);
-            if (isFocused() && blink / 10 % 2 == 0 && cursor >= scroll) {
-                int cursorX = textX + font.width(shown.substring(0, Math.min(cursor - scroll, shown.length())));
-                graphics.fill(cursorX, getY() + 2, cursorX + 1, getY() + height - 2, 0xFF303030);
-            }
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput output) {
-            output.add(NarratedElementType.TITLE, getMessage());
-        }
-    }
-
     private IconButton powerButton;
     private Button modeButton;
-    private Button accessButton;
-    private LightBox quantityBox;
-    private LightBox delayBox;
-    private Button unitButton;
-    private LightBox priorityBox;
+    private CycleButton accessButton;
+    private CycleButton typeButton;
+    private ClickField quantityField;
+    private ClickField delayField;
+    private CycleButton unitButton;
+    private ClickField priorityField;
     private IconButton redstoneButton;
     private IconButton settingsButton;
     private IconButton copyButton;
@@ -293,6 +94,8 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
     private LightBox idBox;
     private Button distributionButton;
     private IconButton backButton;
+    private Button networksButton;
+    private NetworkPage networkPage;
 
     /** Client only: whether the advanced page is shown instead of the main page. */
     private boolean advanced;
@@ -300,9 +103,11 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
     private boolean addingId;
     /** Unit of the delay field: index into {@link #UNIT_TICKS}. */
     private int unit;
-    /** Set while the screen itself writes into a field, so that this is not sent as an edit by the player. */
-    private boolean updatingBoxes;
-    /** Ticks left in which the fields keep what the player typed, while the server's answer is on its way. */
+    /** Values shown in the click fields; they follow the player's clicks at once and the server's answer later. */
+    private int quantityValue;
+    private int delayValue;
+    private int priorityValue;
+    /** Ticks left in which the fields keep what the player clicked, while the server's answer is on its way. */
     private int quantityHold;
     private int delayHold;
     private int priorityHold;
@@ -357,49 +162,20 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
 
         modeButton = addRenderableWidget(Button.builder(Component.empty(), pressed -> press(PipeMenu.BUTTON_MODE))
                 .bounds(x + 53, y + 22, 38, BUTTON).build());
-        accessButton = addRenderableWidget(Button.builder(Component.empty(), pressed -> press(PipeMenu.BUTTON_ACCESS))
-                .bounds(x + 137, y + 22, 32, BUTTON).build());
+        typeButton = addRenderableWidget(new CycleButton(x + 137, y + 22, 32, BUTTON,
+                direction -> press(direction > 0 ? PipeMenu.BUTTON_TYPE : PipeMenu.BUTTON_TYPE_PREVIOUS)));
+        accessButton = addRenderableWidget(new CycleButton(x + 137, y + 40, 32, BUTTON,
+                direction -> press(direction > 0 ? PipeMenu.BUTTON_ACCESS : PipeMenu.BUTTON_ACCESS_PREVIOUS)));
 
-        quantityBox = addRenderableWidget(new LightBox(font, x + 53, y + 40, 38, BUTTON,
-                Component.translatable("gui.vectrum.pipe.quantity")));
-        quantityBox.setMaxLength(9);
-        quantityBox.setFilter(value -> value.matches("\\d{0,9}"));
-        quantityBox.setResponder(value -> {
-            if (!updatingBoxes && !value.isEmpty()) {
-                try {
-                    VectrumNet.sendPipeValue(PipeMenu.VALUE_QUANTITY, Integer.parseInt(value));
-                    quantityHold = 10;
-                } catch (NumberFormatException ignored) {
-                    // too large for a number: the box keeps its text until it is left
-                }
-            }
-        });
-
-        delayBox = addRenderableWidget(new LightBox(font, x + 53, y + 58, 24, BUTTON,
-                Component.translatable("gui.vectrum.pipe.delay")));
-        delayBox.setMaxLength(8);
-        delayBox.setFilter(value -> value.matches("\\d{0,6}(\\.\\d{0,2})?[tsmTSM]?"));
-        delayBox.setResponder(this::delayTyped);
-        unitButton = addRenderableWidget(Button.builder(Component.empty(), pressed -> {
-            unit = (unit + 1) % UNIT_TICKS.length;
-            sendDelay();
-        }).bounds(x + 78, y + 58, BUTTON, BUTTON).build());
-
-        priorityBox = addRenderableWidget(new LightBox(font, x + 137, y + 58, 32, BUTTON,
-                Component.translatable("gui.vectrum.pipe.priority")));
-        priorityBox.setMaxLength(5);
-        priorityBox.setFilter(value -> value.matches("-?\\d{0,4}"));
-        priorityBox.setResponder(value -> {
-            if (updatingBoxes) {
-                return;
-            }
-            try {
-                VectrumNet.sendPipeValue(PipeMenu.VALUE_PRIORITY, Integer.parseInt(value));
-                priorityHold = 10;
-            } catch (NumberFormatException ignored) {
-                // empty or just a minus sign: nothing to send yet
-            }
-        });
+        quantityField = addRenderableWidget(new ClickField(font, x + 53, y + 40, 38, BUTTON,
+                Component.translatable("gui.vectrum.pipe.quantity"), this::quantityClicked));
+        delayField = addRenderableWidget(new ClickField(font, x + 53, y + 58, 24, BUTTON,
+                Component.translatable("gui.vectrum.pipe.delay"), this::delayClicked));
+        unitButton = addRenderableWidget(new CycleButton(x + 78, y + 58, BUTTON, BUTTON, direction -> {
+            unit = Math.floorMod(unit + direction, UNIT_TICKS.length);
+        }));
+        priorityField = addRenderableWidget(new ClickField(font, x + 130, y + 58, 39, BUTTON,
+                Component.translatable("gui.vectrum.pipe.priority"), this::priorityClicked));
 
         redstoneButton = addRenderableWidget(new IconButton(TORCH_IGNORE, BUTTON, pressed -> press(PipeMenu.BUTTON_REDSTONE)));
         redstoneButton.setX(x + 7);
@@ -428,15 +204,26 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
                 .bounds(x + 70, y + 22, 99, BUTTON).build());
         backButton = addRenderableWidget(new IconButton(BACK, BUTTON + 2, pressed -> {
             advanced = false;
+            networkPage.setActive(false);
             updateLayout();
         }));
         backButton.setX(x + 5);
         backButton.setY(y + 4);
         backButton.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.back")));
 
+        // Network page of the wireless transporter: the list comes from the server
+        networkPage = new NetworkPage(font);
+        networkPage.create(widget -> addRenderableWidget(widget));
+        networkPage.place(x + 7, y + 20, 162, x + 131, y + 3);
+        networksButton = addRenderableWidget(Button.builder(Component.translatable("gui.vectrum.networks.button"), pressed -> {
+            networkPage.setActive(true);
+            updateLayout();
+        }).bounds(x + 142, y + 3, 27, BUTTON + 2).build());
+        networksButton.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.networks.tip.button")));
+
         powerButton.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.tip.power")));
         accessButton.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.tip.access")));
-        priorityBox.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.tip.priority")));
+        priorityField.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.tip.priority")));
         unitButton.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.tip.unit")));
         settingsButton.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.settings")));
         copyButton.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.tip.copy")));
@@ -454,70 +241,56 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         }
     }
 
-    // Delay field: number and unit
+    // Click fields
 
-    private void delayTyped(String value) {
-        if (updatingBoxes) {
-            return;
-        }
-        if (!value.isEmpty() && UNIT_LETTERS.indexOf(Character.toLowerCase(value.charAt(value.length() - 1))) >= 0) {
-            // A unit letter typed behind the number selects the unit and leaves the box
-            unit = UNIT_LETTERS.indexOf(Character.toLowerCase(value.charAt(value.length() - 1)));
-            updatingBoxes = true;
-            delayBox.setValue(value.substring(0, value.length() - 1));
-            updatingBoxes = false;
-        }
-        sendDelay();
+    private void quantityClicked(int direction, int amount) {
+        quantityValue = (int) Mth.clamp((long) quantityValue + (long) direction * amount, 1, menu.maxQuantity());
+        VectrumNet.sendPipeValue(PipeMenu.VALUE_QUANTITY, quantityValue);
+        quantityHold = 10;
     }
 
-    /** Ticks of the delay field, or -1 when it holds no number. */
-    private int delayTicks() {
-        String text = delayBox.getValue();
-        if (text.isEmpty() || text.equals(".")) {
-            return -1;
-        }
-        try {
-            double ticks = Double.parseDouble(text) * UNIT_TICKS[unit];
-            return (int) Math.max(0, Math.min(PipeMenu.MAX_DELAY, Math.round(ticks)));
-        } catch (NumberFormatException e) {
-            return -1;
-        }
+    /** One click changes the delay by the amount in the shown unit. */
+    private void delayClicked(int direction, int amount) {
+        long ticks = (long) delayValue + (long) direction * amount * UNIT_TICKS[unit];
+        delayValue = (int) Mth.clamp(ticks, menu.minDelay(), PipeMenu.MAX_DELAY);
+        VectrumNet.sendPipeValue(PipeMenu.VALUE_DELAY, delayValue);
+        delayHold = 10;
     }
 
-    private void sendDelay() {
-        int ticks = delayTicks();
-        if (ticks >= 0) {
-            VectrumNet.sendPipeValue(PipeMenu.VALUE_DELAY, ticks);
-            delayHold = 10;
-        }
+    private void priorityClicked(int direction, int amount) {
+        priorityValue = Mth.clamp(priorityValue + direction * amount, -PipeMenu.MAX_PRIORITY, PipeMenu.MAX_PRIORITY);
+        VectrumNet.sendPipeValue(PipeMenu.VALUE_PRIORITY, priorityValue);
+        priorityHold = 10;
     }
 
-    /** Writes the values of the menu into the fields that the player is not editing. */
+    /** Shows a delay in the unit, up to two decimals. */
+    private String delayText() {
+        double shown = (double) delayValue / UNIT_TICKS[unit];
+        String text = String.format(java.util.Locale.ROOT, "%.2f", shown);
+        if (text.contains(".")) {
+            text = text.replaceAll("0+$", "").replaceAll("\\.$", "");
+        }
+        return text;
+    }
+
+    /** Takes the values of the menu where the player has not just clicked. */
     private void syncBoxes(boolean force) {
-        updatingBoxes = true;
-        try {
-            if (force || !quantityBox.isFocused() && quantityHold == 0) {
-                String shown = Integer.toString(menu.quantity());
-                if (!quantityBox.getValue().equals(shown)) {
-                    quantityBox.setValue(shown);
-                }
-            }
-            if (force || !delayBox.isFocused() && delayHold == 0) {
-                if (delayTicks() != menu.delay() || delayBox.getValue().isEmpty()) {
-                    int ticks = menu.delay();
-                    unit = ticks > 0 && ticks % UNIT_TICKS[2] == 0 ? 2 : ticks > 0 && ticks % UNIT_TICKS[1] == 0 ? 1 : 0;
-                    delayBox.setValue(Integer.toString(ticks / UNIT_TICKS[unit]));
-                }
-            }
-            if (force || !priorityBox.isFocused() && priorityHold == 0) {
-                String shown = Integer.toString(menu.priority());
-                if (!priorityBox.getValue().equals(shown)) {
-                    priorityBox.setValue(shown);
-                }
-            }
-        } finally {
-            updatingBoxes = false;
+        if (force || quantityHold == 0) {
+            quantityValue = menu.quantity();
         }
+        if (force || delayHold == 0) {
+            if (delayValue != menu.delay() || force) {
+                int ticks = menu.delay();
+                unit = ticks > 0 && ticks % UNIT_TICKS[2] == 0 ? 2 : ticks > 0 && ticks % UNIT_TICKS[1] == 0 ? 1 : 0;
+                delayValue = ticks;
+            }
+        }
+        if (force || priorityHold == 0) {
+            priorityValue = menu.priority();
+        }
+        quantityField.text(menu.wireless() && quantityValue >= menu.maxQuantity() ? "Max" : ClickField.compact(quantityValue));
+        delayField.text(delayText());
+        priorityField.text(Integer.toString(priorityValue));
     }
 
     // Layout and state
@@ -527,14 +300,20 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         if (!smart) {
             advanced = false;
         }
-        boolean main = !advanced;
+        boolean wireless = menu.wireless();
+        if (!wireless) {
+            networkPage.setActive(false);
+        }
+        boolean main = !advanced && !networkPage.active();
+        networksButton.visible = main && wireless;
         powerButton.visible = main;
         modeButton.visible = main;
         accessButton.visible = main && smart;
-        quantityBox.visible = main;
-        delayBox.visible = main;
+        typeButton.visible = main && menu.hasTypeChoice();
+        quantityField.visible = main;
+        delayField.visible = main;
         unitButton.visible = main;
-        priorityBox.visible = main && smart;
+        priorityField.visible = main && smart;
         redstoneButton.visible = main && smart;
         settingsButton.visible = main && smart;
         copyButton.visible = main && smart;
@@ -552,22 +331,17 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         int belowGrid = oy() + 17 + 18 * rows + 3;
         idBox.setY(belowGrid);
         distributionButton.visible = advanced;
-        backButton.visible = advanced;
-        for (LightBox box : new LightBox[]{quantityBox, delayBox, priorityBox}) {
-            box.active = box.visible;
-            if (!box.visible) {
-                box.setFocused(false);
-            }
-        }
+        backButton.visible = advanced || networkPage.active();
+        quantityField.active = quantityField.visible;
+        delayField.active = delayField.visible;
+        priorityField.active = priorityField.visible;
     }
 
     @Override
     protected void containerTick() {
         super.containerTick();
-        quantityBox.tick();
-        delayBox.tick();
-        priorityBox.tick();
         idBox.tick();
+        networkPage.tick();
         if (addingId && !idBox.isFocused()) {
             // Clicking elsewhere closes the field
             addingId = false;
@@ -579,16 +353,28 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         syncBoxes(false);
 
         powerButton.icon(menu.enabled() ? POWER_ON : POWER_OFF);
-        modeButton.setMessage(Component.translatable(menu.both() ? "gui.vectrum.pipe.both"
-                : menu.push() ? "gui.vectrum.pipe.push" : "gui.vectrum.pipe.pull"));
-        modeButton.setTooltip(Tooltip.create(Component.translatable(menu.both() ? "mode.vectrum.both"
-                : menu.push() ? "mode.vectrum.in" : "mode.vectrum.out")));
+        if (menu.wireless()) {
+            modeButton.setMessage(Component.translatable(menu.push() ? "gui.vectrum.pipe.receive" : "gui.vectrum.pipe.send"));
+            modeButton.setTooltip(Tooltip.create(Component.translatable(menu.push()
+                    ? "gui.vectrum.pipe.tip.receive" : "gui.vectrum.pipe.tip.send")));
+        } else {
+            modeButton.setMessage(Component.translatable(menu.both() ? "gui.vectrum.pipe.both"
+                    : menu.push() ? "gui.vectrum.pipe.push" : "gui.vectrum.pipe.pull"));
+            modeButton.setTooltip(Tooltip.create(Component.translatable(menu.both() ? "mode.vectrum.both"
+                    : menu.push() ? "mode.vectrum.in" : "mode.vectrum.out")));
+        }
         Direction access = menu.access();
         accessButton.setMessage(Component.translatable("gui.vectrum.pipe.face."
                 + (access == null ? "auto" : access.getName())));
-        quantityBox.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.tip.quantity",
-                menu.maxQuantity())));
-        delayBox.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.tip.delay", menu.minDelay())));
+        String typeName = menu.channelType().id().substring(menu.channelType().id().indexOf(':') + 1);
+        typeButton.setMessage(Component.translatable("gui.vectrum.pipe.type." + (menu.typeAuto() ? "auto" : typeName)));
+        typeButton.setTooltip(Tooltip.create(Component.translatable(menu.typeAuto()
+                ? "gui.vectrum.pipe.tip.type_auto" : "gui.vectrum.pipe.tip.type",
+                Component.translatable("gui.vectrum.pipe.type." + typeName))));
+        quantityField.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.tip.quantity",
+                menu.maxQuantity(), quantityValue)));
+        delayField.setTooltip(Tooltip.create(Component.translatable("gui.vectrum.pipe.tip.delay", menu.minDelay(),
+                delayValue)));
         unitButton.setMessage(Component.literal(String.valueOf(UNIT_LETTERS.charAt(unit))));
         redstoneButton.icon(switch (menu.redstone()) {
             case IGNORE -> TORCH_IGNORE;
@@ -629,6 +415,9 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (networkPage.active() && networkPage.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
         if (button == 0 && isPlusSlot(hoveredSlot) && menu.getCarried().isEmpty()) {
             openIdBox();
             return true;
@@ -649,6 +438,10 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         // A focused edit box gets the keys first; otherwise the inventory key would close the screen while typing
+        Boolean handled = networkPage.keyPressed(keyCode, scanCode, modifiers);
+        if (handled != null) {
+            return handled;
+        }
         if (idBox.canConsumeInput()) {
             if (keyCode == 257 || keyCode == 335) {
                 submitId();
@@ -660,12 +453,6 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
                 return true;
             }
             return idBox.keyPressed(keyCode, scanCode, modifiers) || idBox.canConsumeInput();
-        }
-        LightBox focused = quantityBox.isFocused() ? quantityBox : delayBox.isFocused() ? delayBox
-                : priorityBox.isFocused() ? priorityBox : null;
-        if (focused != null && keyCode != 256) {
-            return focused.keyPressed(keyCode, scanCode, modifiers) || focused.canConsumeInput()
-                    || super.keyPressed(keyCode, scanCode, modifiers);
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -686,12 +473,19 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         return -1;
     }
 
+    @Override
+    public void removed() {
+        networkPage.close();
+        super.removed();
+    }
+
     // Drawing
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        networkPage.render(graphics, mouseX, mouseY);
         hoveredTab = tabAt(mouseX, mouseY);
         if (hoveredTab >= 0) {
             graphics.renderTooltip(font, Component.translatable("gui.vectrum.pipe.channel", hoveredTab + 1)
@@ -739,7 +533,12 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         if (smart) {
             GuiPanels.panel(graphics, x - 107, y, 104, 17 + 18 * rows + 7 + (addingId ? BUTTON + 3 : 0));
         }
-        GuiPanels.panel(graphics, x + 179, y, 28, 99);
+        if (menu.wireless()) {
+            // The wireless transporter takes smart, channel and dimension upgrades: the lower three slots
+            GuiPanels.panel(graphics, x + 179, y + 54, 28, 63);
+        } else {
+            GuiPanels.panel(graphics, x + 179, y, 28, 99);
+        }
         GuiPanels.panel(graphics, x, y, 176, 189);
         drawSelectedTab(graphics, x + TAB_X + TAB_STEP * selected, y);
         for (int i = 0; i < menu.channels(); i++) {
@@ -759,7 +558,9 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
             GuiPanels.slot(graphics, x + 8 + 18 * column, y + 165);
         }
         for (int i = 0; i < PipeMenu.UPGRADES.length; i++) {
-            GuiPanels.slot(graphics, x + 185, y + 5 + 18 * i);
+            if (menu.hasUpgradeSlot(PipeMenu.UPGRADES[i])) {
+                GuiPanels.slot(graphics, x + 185, y + 5 + 18 * i);
+            }
         }
         if (smart) {
             for (int i = 0; i < cells; i++) {
@@ -780,18 +581,25 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         }
 
         // Title and labels
-        Component name = advanced ? Component.translatable("gui.vectrum.pipe.advanced") : title;
+        Component name = advanced ? Component.translatable("gui.vectrum.pipe.advanced")
+                : networkPage.active() ? networkPage.title() : title;
         graphics.drawString(font, name, x + (176 - font.width(name)) / 2, y + 7, TEXT, false);
+        if (networkPage.active()) {
+            return;
+        }
         if (advanced) {
             graphics.drawString(font, Component.translatable("gui.vectrum.pipe.distribution"), x + 7, y + 25, TEXT, false);
             return;
         }
         graphics.drawString(font, Component.translatable("gui.vectrum.pipe.mode"), x + 7, y + 25, TEXT, false);
+        if (menu.hasTypeChoice()) {
+            graphics.drawString(font, Component.translatable("gui.vectrum.pipe.type"), x + 96, y + 25, TEXT, false);
+        }
         graphics.drawString(font, Component.translatable("gui.vectrum.pipe.quantity"), x + 7, y + 43, TEXT, false);
         graphics.drawString(font, Component.translatable("gui.vectrum.pipe.delay"), x + 7, y + 61, TEXT, false);
         if (smart) {
             graphics.drawString(font, Component.translatable("gui.vectrum.pipe.priority"), x + 96, y + 61, TEXT, false);
-            graphics.drawString(font, Component.translatable("gui.vectrum.pipe.side"), x + 96, y + 25, TEXT, false);
+            graphics.drawString(font, Component.translatable("gui.vectrum.pipe.side"), x + 96, y + 43, TEXT, false);
             graphics.drawString(font, Component.translatable("gui.vectrum.redstone."
                     + menu.redstone().id()), x + 24, y + 79, MUTED, false);
         }

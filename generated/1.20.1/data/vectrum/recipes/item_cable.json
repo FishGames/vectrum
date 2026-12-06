@@ -1,33 +1,24 @@
 {
-  "type": "minecraft:crafting_shaped",
-  "category": "redstone",
-  "key": {
-    "C": [
-      {
-        "item": "minecraft:chest"
-      },
-      {
-        "item": "minecraft:barrel"
-      }
-    ],
-    "G": {
-      "item": "minecraft:glass_pane"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "R": {
-      "item": "minecraft:redstone"
+  "conditions": [
+    {
+      "type": "forge:false"
     }
-  },
-  "pattern": [
-    "IGI",
-    "CRC",
-    "IGI"
+  ],
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "vectrum_removed_upgrade"
+      ]
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "minecraft:stone"
+    }
   ],
   "result": {
-    "count": 16,
-    "item": "vectrum:item_cable"
-  },
-  "show_notification": true
+    "item": "minecraft:stone"
+  }
 }

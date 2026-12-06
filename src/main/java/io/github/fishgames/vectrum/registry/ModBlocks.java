@@ -23,7 +23,7 @@ public final class ModBlocks {
     private static final List<Registered<Block>> CUBES = new ArrayList<>();
 
     /** Item pipe. */
-    public static final Registered<Block> ITEM_CABLE = block("item_cable", () -> new CableBlock(TransportType.ITEM,
+    public static final Registered<Block> ITEM_PIPE = block("item_pipe", () -> new CableBlock(TransportType.ITEM,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_LIGHT_BLUE)
                     .strength(0.8F)
@@ -31,7 +31,7 @@ public final class ModBlocks {
                     .noOcclusion()));
 
     /** Fluid pipe. */
-    public static final Registered<Block> FLUID_CABLE = block("fluid_cable", () -> new CableBlock(TransportType.FLUID,
+    public static final Registered<Block> FLUID_PIPE = block("fluid_pipe", () -> new CableBlock(TransportType.FLUID,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_BLUE)
                     .strength(0.8F)
@@ -39,7 +39,7 @@ public final class ModBlocks {
                     .noOcclusion()));
 
     /** Network cable. */
-    public static final Registered<Block> DIGITAL_CABLE = block("digital_cable", () -> new DigitalCableBlock(
+    public static final Registered<Block> NETWORK_CABLE = block("network_cable", () -> new DigitalCableBlock(
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_CYAN)
                     .strength(0.8F)
@@ -53,8 +53,8 @@ public final class ModBlocks {
                     .strength(1.5F)
                     .sound(SoundType.METAL)));
 
-    /** Wireless port. */
-    public static final Registered<Block> WIRELESS_PORT = cubeBlock("wireless_port", () -> new WirelessBlock(
+    /** Wireless transporter. */
+    public static final Registered<Block> WIRELESS_TRANSPORTER = cubeBlock("wireless_transporter", () -> new WirelessBlock(
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_LIGHT_BLUE)
                     .strength(2.0F)
@@ -77,7 +77,7 @@ public final class ModBlocks {
                     .noOcclusion()));
 
     /** Universal pipe. */
-    public static final Registered<Block> UNIVERSAL_CABLE = block("universal_cable", () -> new CableBlock(
+    public static final Registered<Block> UNIVERSAL_PIPE = block("universal_pipe", () -> new CableBlock(
             Modules.quantityTypes(),
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_PURPLE)
@@ -86,7 +86,7 @@ public final class ModBlocks {
                     .noOcclusion()));
 
     /** Gas pipe; {@code null} unless {@link Modules#gas()}. */
-    public static final Registered<Block> GAS_CABLE = Modules.gas() ? block("gas_cable", () -> new CableBlock(TransportType.GAS,
+    public static final Registered<Block> GAS_PIPE = Modules.gas() ? block("gas_pipe", () -> new CableBlock(TransportType.GAS,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_GREEN)
                     .strength(0.8F)
@@ -94,7 +94,7 @@ public final class ModBlocks {
                     .noOcclusion())) : null;
 
     /** Source pipe; {@code null} unless {@link Modules#source()}. */
-    public static final Registered<Block> SOURCE_CABLE = Modules.source() ? block("source_cable", () -> new CableBlock(TransportType.SOURCE,
+    public static final Registered<Block> SOURCE_PIPE = Modules.source() ? block("source_pipe", () -> new CableBlock(TransportType.SOURCE,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_PURPLE)
                     .strength(0.8F)
@@ -102,7 +102,7 @@ public final class ModBlocks {
                     .noOcclusion())) : null;
 
     /** Heat pipe; {@code null} unless {@link Modules#heat()}. */
-    public static final Registered<Block> HEAT_CABLE = Modules.heat() ? block("heat_cable", () -> new CableBlock(TransportType.HEAT,
+    public static final Registered<Block> HEAT_PIPE = Modules.heat() ? block("heat_pipe", () -> new CableBlock(TransportType.HEAT,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_ORANGE)
                     .strength(0.8F)

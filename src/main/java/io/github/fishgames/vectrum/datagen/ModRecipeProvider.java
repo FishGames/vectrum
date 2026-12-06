@@ -22,7 +22,7 @@ public final class ModRecipeProvider extends RecipeProvider {
     @Override
     public void buildRecipes(Consumer<FinishedRecipe> writer) {
         // Cables: iron and glass pane on the outside, what the cable carries in the middle; 16 per craft
-        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.ITEM_CABLE.get(), 16)
+        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.ITEM_PIPE.get(), 16)
                 .pattern("IGI")
                 .pattern("CRC")
                 .pattern("IGI")
@@ -32,7 +32,7 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .define('R', Items.REDSTONE)
                 .unlockedBy(getHasName(Items.GLASS_PANE), has(Items.GLASS_PANE))
                 .save(writer);
-        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.FLUID_CABLE.get(), 16)
+        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.FLUID_PIPE.get(), 16)
                 .pattern("IGI")
                 .pattern("BRB")
                 .pattern("IGI")
@@ -60,7 +60,7 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .define('G', Items.GLASS_PANE)
                 .unlockedBy(getHasName(Items.GLASS_PANE), has(Items.GLASS_PANE))
                 .save(writer);
-        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.DIGITAL_CABLE.get(), 16)
+        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.NETWORK_CABLE.get(), 16)
                 .pattern("QQQ")
                 .pattern("GRG")
                 .pattern("QQQ")
@@ -78,12 +78,12 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .define('G', Items.GOLD_INGOT)
                 .define('D', Items.DIAMOND)
                 .define('E', Items.ENDER_PEARL)
-                .define('U', ModItems.UNIVERSAL_CABLE.get())
-                .unlockedBy(getHasName(ModItems.UNIVERSAL_CABLE.get()), has(ModItems.UNIVERSAL_CABLE.get()))
+                .define('U', ModItems.UNIVERSAL_PIPE.get())
+                .unlockedBy(getHasName(ModItems.UNIVERSAL_PIPE.get()), has(ModItems.UNIVERSAL_PIPE.get()))
                 .save(writer);
 
-        // Wireless port
-        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.WIRELESS_PORT.get(), 2)
+        // Wireless transporter
+        ShapedRecipeBuilder.shaped(RecipeCategory.REDSTONE, ModItems.WIRELESS_TRANSPORTER.get(), 2)
                 .pattern("GEG")
                 .pattern("DND")
                 .pattern("GEG")
@@ -95,20 +95,20 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .save(writer);
 
         // Universal pipe
-        ShapelessRecipeBuilder.shapeless(RecipeCategory.REDSTONE, ModItems.UNIVERSAL_CABLE.get())
-                .requires(ModItems.ITEM_CABLE.get())
-                .requires(ModItems.FLUID_CABLE.get())
+        ShapelessRecipeBuilder.shapeless(RecipeCategory.REDSTONE, ModItems.UNIVERSAL_PIPE.get())
+                .requires(ModItems.ITEM_PIPE.get())
+                .requires(ModItems.FLUID_PIPE.get())
                 .requires(ModItems.ENERGY_CABLE.get())
                 .requires(Items.GOLD_INGOT)
-                .unlockedBy(getHasName(ModItems.ITEM_CABLE.get()), has(ModItems.ITEM_CABLE.get()))
+                .unlockedBy(getHasName(ModItems.ITEM_PIPE.get()), has(ModItems.ITEM_PIPE.get()))
                 .save(writer);
 
         // Item endpoint
         ShapelessRecipeBuilder.shapeless(RecipeCategory.REDSTONE, ModItems.ITEM_ENDPOINT.get())
                 .requires(Items.HOPPER)
-                .requires(ModItems.ITEM_CABLE.get())
+                .requires(ModItems.ITEM_PIPE.get())
                 .requires(Items.IRON_INGOT)
-                .unlockedBy(getHasName(ModItems.ITEM_CABLE.get()), has(ModItems.ITEM_CABLE.get()))
+                .unlockedBy(getHasName(ModItems.ITEM_PIPE.get()), has(ModItems.ITEM_PIPE.get()))
                 .save(writer);
 
         // Diagnostic tool
@@ -133,7 +133,7 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .save(writer);
 
         // Upgrade base and the upgrades made from it
-        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.UPGRADE_BASE.get(), 2)
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.UPGRADE_BASE.get(), 1)
                 .pattern("IRI")
                 .pattern("IQI")
                 .pattern("IRI")

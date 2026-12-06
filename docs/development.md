@@ -45,7 +45,7 @@ is already in `build.gradle.kts` (`sourcePlatform`).
 Differences between loaders and versions are written directly in the code with Stonecutter comments; examples are in
 `Vectrum.java` and `ModCreativeTabs.java`:
 
-```java
+```text
 //? if fabric {
 return "fabric";
 //?} else if neoforge {
@@ -69,6 +69,7 @@ In IntelliJ it can be switched with the Gradle tasks `Set active project to ...`
 | `./gradlew :1.20.1-forge:test` | Run the automated core tests |
 | `./gradlew :1.20.1-forge:runServer -PwithMekanism` | Forge run with the full Mekanism jar added as runtime dependency |
 | `./gradlew :1.20.1-forge:runClient -PwithMekanism -PwithArs` | Forge client with Mekanism and Ars Nouveau (with Curios, GeckoLib, MCLib, MixinExtras) as runtime dependencies; both properties can also go into the user-level `gradle.properties` |
+| `./gradlew :1.20.1-forge:runClient -PruntimeMods=emi` | Dev runs include JEI by default; this swaps it for EMI (`-PruntimeMods=jade,wthit,jei,emi,top` for more, `-PruntimeMods=` for none) |
 | `./gradlew buildAll` | Build all loaders and versions |
 
 On Windows use `gradlew.bat` instead of `./gradlew`. On first start Loom downloads Minecraft and the mappings,

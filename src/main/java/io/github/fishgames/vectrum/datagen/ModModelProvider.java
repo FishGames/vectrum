@@ -36,18 +36,18 @@ public final class ModModelProvider implements DataProvider {
      * shape.
      */
     private static final List<Cable> CABLES = List.of(
-            new Cable("item_cable", 5, 11, true, true),
-            new Cable("fluid_cable", 5, 11, true, true),
+            new Cable("item_pipe", 5, 11, true, true),
+            new Cable("fluid_pipe", 5, 11, true, true),
             new Cable("energy_cable", 5, 11, true, false),
-            new Cable("gas_cable", 5, 11, true, true),
-            new Cable("source_cable", 5, 11, true, true),
-            new Cable("heat_cable", 5, 11, true, false),
+            new Cable("gas_pipe", 5, 11, true, true),
+            new Cable("source_pipe", 5, 11, true, true),
+            new Cable("heat_pipe", 5, 11, true, false),
             new Cable("redstone_cable", 5, 11, false, false),
-            new Cable("universal_cable", 3, 13, true, false),
-            new Cable("digital_cable", 6, 10, false, false));
+            new Cable("universal_pipe", 3, 13, true, false),
+            new Cable("network_cable", 6, 10, false, false));
 
-    /** The cable painted from regions of one 32x32 texture ({@code item_cable.png}); see {@link #itemCableFiles}. */
-    private static final String ITEM_CABLE = "item_cable";
+    /** The cable painted from regions of one 32x32 texture ({@code item_pipe.png}); see {@link #itemCableFiles}. */
+    private static final String ITEM_PIPE = "item_pipe";
     private static final int ATLAS_SIZE = 32;
     /** Regions of that texture in pixels {x1, y1, x2, y2}; x2 and y2 are exclusive. */
     private static final int[] REGION_ARM_POSITIVE = {11, 0, 16, 6};
@@ -134,7 +134,7 @@ public final class ModModelProvider implements DataProvider {
         }
 
         for (Cable cable : CABLES) {
-            if (cable.name().equals(ITEM_CABLE)) {
+            if (cable.name().equals(ITEM_PIPE)) {
                 itemCableFiles(cable, writes, cache);
             } else {
                 cableFiles(cable, writes, cache);
@@ -210,7 +210,7 @@ public final class ModModelProvider implements DataProvider {
     }
 
     /**
-     * Item pipe, painted from regions of {@code item_cable.png}. Every face is looked at from outside (never
+     * Item pipe, painted from regions of {@code item_pipe.png}. Every face is looked at from outside (never
      * mirrored, see {@link #plateRight} and {@link #plateUp}):
      * <ul>
      *   <li>every side face of an arm shows {@link #REGION_ARM_POSITIVE} or {@link #REGION_ARM_NEGATIVE}: the arm to

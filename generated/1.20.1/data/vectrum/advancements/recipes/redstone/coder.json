@@ -7,12 +7,12 @@
       },
       "trigger": "minecraft:recipe_unlocked"
     },
-    "has_universal_cable": {
+    "has_universal_pipe": {
       "conditions": {
         "items": [
           {
             "items": [
-              "vectrum:universal_cable"
+              "vectrum:universal_pipe"
             ]
           }
         ]
@@ -22,7 +22,7 @@
   },
   "requirements": [
     [
-      "has_universal_cable",
+      "has_universal_pipe",
       "has_the_recipe"
     ]
   ],

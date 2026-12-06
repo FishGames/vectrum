@@ -26,13 +26,13 @@ public final class ModItemTagsProvider extends TagsProvider<Item> {
 
     @Override
     protected void addTags(HolderLookup.Provider provider) {
-        for (Registered<Item> cable : List.of(ModItems.ITEM_CABLE, ModItems.FLUID_CABLE, ModItems.ENERGY_CABLE,
-                ModItems.REDSTONE_CABLE, ModItems.UNIVERSAL_CABLE, ModItems.DIGITAL_CABLE)) {
+        for (Registered<Item> cable : List.of(ModItems.ITEM_PIPE, ModItems.FLUID_PIPE, ModItems.ENERGY_CABLE,
+                ModItems.REDSTONE_CABLE, ModItems.UNIVERSAL_PIPE, ModItems.NETWORK_CABLE)) {
             tag(CABLES).add(ResourceKey.create(Registries.ITEM, cable.id()));
         }
-        tag(CABLES).addOptional(Vectrum.id("gas_cable"));
-        tag(CABLES).addOptional(Vectrum.id("source_cable"));
-        tag(CABLES).addOptional(Vectrum.id("heat_cable"));
+        tag(CABLES).addOptional(Vectrum.id("gas_pipe"));
+        tag(CABLES).addOptional(Vectrum.id("source_pipe"));
+        tag(CABLES).addOptional(Vectrum.id("heat_pipe"));
         for (UpgradeType type : UpgradeType.VALUES) {
             tag(UPGRADES).add(ResourceKey.create(Registries.ITEM, ModItems.upgradeId(type)));
         }

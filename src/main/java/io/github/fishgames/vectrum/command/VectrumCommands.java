@@ -60,8 +60,7 @@ public final class VectrumCommands {
                                                 .then(valueNode("type"))))))
                 .then(PortCommands.node())
                 .then(DiagnoseCommands.node())
-                .then(FrequencyCommands.node())
-                .then(WirelessCommands.node())
+                .then(NetworkCommands.node())
                 .then(UpgradeCommands.node()));
     }
 

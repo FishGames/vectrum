@@ -1,12 +1,12 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_item_cable": {
+    "has_item_pipe": {
       "conditions": {
         "items": [
           {
             "items": [
-              "vectrum:item_cable"
+              "vectrum:item_pipe"
             ]
           }
         ]
@@ -22,7 +22,7 @@
   },
   "requirements": [
     [
-      "has_item_cable",
+      "has_item_pipe",
       "has_the_recipe"
     ]
   ],

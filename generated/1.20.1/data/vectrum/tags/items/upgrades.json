@@ -1,9 +1,9 @@
 {
-  "replace": false,
   "values": [
-    "vectrum:throughput_upgrade",
-    "vectrum:speed_upgrade",
-    "vectrum:types_upgrade",
+    "vectrum:iron_upgrade",
+    "vectrum:gold_upgrade",
+    "vectrum:diamond_upgrade",
+    "vectrum:netherite_upgrade",
     "vectrum:dimension_upgrade",
     "vectrum:smart_upgrade",
     "vectrum:channel_upgrade"

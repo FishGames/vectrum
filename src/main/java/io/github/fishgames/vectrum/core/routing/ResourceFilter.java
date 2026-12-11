@@ -13,10 +13,16 @@ import java.util.function.Predicate;
  *   <li>Every entry is either a whitelist or a blacklist entry; the entries keep the order they were added in.</li>
  *   <li>A blacklisted id never passes; a whitelisted id always passes.</li>
  *   <li>Any other id passes only when the filter has no whitelist entry.</li>
+ *   <li>An id with a variant ({@code minecraft:potion@minecraft:healing}) is also covered by the entry of its plain
+ *   item id: that entry lets every variant pass (or blocks every variant); an entry with the variant only affects
+ *   that variant. A blacklist entry of either kind wins.</li>
  * </ul>
  * The default kind ({@link #blacklist()}) is the kind of entries that are added without a kind. Immutable.
  */
 public final class ResourceFilter {
+    /** Separator between an item id and the variant of a stack (same as {@code ResourceIds.VARIANT}). */
+    private static final char VARIANT = '@';
+
     /** Empty filter. */
     public static final ResourceFilter NONE = new ResourceFilter(false, Map.of());
 
@@ -49,6 +55,17 @@ public final class ResourceFilter {
             result.put(id, blacklist);
         }
         return result;
+    }
+
+    /** The id without its variant ({@code minecraft:potion} for {@code minecraft:potion@minecraft:healing}). */
+    public static String plainId(String id) {
+        int at = id.indexOf(VARIANT);
+        return at < 0 ? id : id.substring(0, at);
+    }
+
+    /** Whether both ids can match the same resource: they are equal, or one is the plain item id of the other. */
+    public static boolean overlap(String a, String b) {
+        return a.equals(b) || plainId(a).equals(b) || a.equals(plainId(b));
     }
 
     /** Kind of entries that are added without a kind. */
@@ -88,6 +105,15 @@ public final class ResourceFilter {
             return true;
         }
         Boolean black = entries.get(id);
+        int at = id.indexOf(VARIANT);
+        if (at >= 0) {
+            // An id with a variant ("minecraft:potion@minecraft:healing") is also covered by the plain item id
+            Boolean plain = entries.get(id.substring(0, at));
+            if (Boolean.TRUE.equals(black) || Boolean.TRUE.equals(plain)) {
+                return false;
+            }
+            return black != null || plain != null || !hasWhitelist;
+        }
         if (black != null) {
             return !black;
         }

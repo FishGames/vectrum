@@ -101,10 +101,15 @@ public final class PortDiagnosis {
             List<FlowReason> reasons;
             if (mode == EndpointMode.OFF) {
                 reasons = List.of(FlowReason.SIDE_OFF);
-            } else if (mode == EndpointMode.SOURCE
-                    || (TransportType.ENERGY.equals(type) && port.canGive(Port.ALL))) {
-                // a push side moves energy both ways: a storage that can give is explained as a source
-                reasons = Diagnosis.forSource(sourceFacts(level, networks, type, pos, side, neighbour, port));
+            } else if (mode == EndpointMode.SOURCE && TransportType.ENERGY.equals(type)
+                    && conduit.passive(level, pos, side)) {
+                // The neighbour pushes into the relay storage of the cable (E180)
+                reasons = new ArrayList<>();
+                reasons.add(FlowReason.RECEIVES_PUSH);
+                reasons.addAll(Diagnosis.forSource(sourceFacts(level, networks, type, pos, side, neighbour, port,
+                        true)));
+            } else if (mode == EndpointMode.SOURCE) {
+                reasons = Diagnosis.forSource(sourceFacts(level, networks, type, pos, side, neighbour, port, false));
             } else {
                 reasons = Diagnosis.forTarget(targetFacts(level, networks, type, pos, side, port));
             }
@@ -114,7 +119,8 @@ public final class PortDiagnosis {
     }
 
     private static SourceFacts sourceFacts(ServerLevel level, LevelNetworks networks, TransportType type,
-                                           BlockPos pos, Direction side, BlockPos sourcePos, Port source) {
+                                           BlockPos pos, Direction side, BlockPos sourcePos, Port source,
+                                           boolean relay) {
         Network network = networks.networkAt(type, pos);
         long now = level.getGameTime();
         LevelNetworks.TransferRecord last = networks.lastTransfer(pos, side, type);
@@ -123,15 +129,16 @@ public final class PortDiagnosis {
         long budget = recent ? last.budget() : 0;
         boolean known = TransportType.ITEM.equals(type) || TransportType.FLUID.equals(type)
                 || TransportType.ENERGY.equals(type) || TransportType.SOURCE.equals(type);
-        boolean empty = known && source.fillLevel() <= 0;
+        boolean empty = known && !relay && source.fillLevel() <= 0;
+        boolean refuses = known && !relay && !empty && !source.canGive(Port.ALL);
         if (network == null) {
-            return new SourceFacts(false, empty, 0, 0, 0, 0, 0, 0, false, moved, budget, recent);
+            return new SourceFacts(false, empty, 0, 0, 0, 0, 0, 0, false, moved, budget, recent, refuses);
         }
         PortSettings own = networks.effectiveSettings(pos, side);
         int[] counts = classify(level, type, sourcePos, own, networks.reachableTargets(level, type, network));
         int unloaded = counts[4] + networks.unloadedEndpoints(level, type, network);
         return new SourceFacts(true, empty, counts[0], counts[1], counts[2], unloaded, counts[3], 0, false,
-                moved, budget, recent);
+                moved, budget, recent, refuses);
     }
 
     /** Counts targets by state: open, full, filtered, missing, unloaded. */

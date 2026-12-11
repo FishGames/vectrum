@@ -10,6 +10,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -27,8 +32,9 @@ import net.minecraft.world.phys.Vec3;
 *///?}
 
 /**
- * Wrench. Right click on a cable, endpoint or wireless transporter cycles the side role (output, input, off); sneaking
- * removes all upgrades of the block.
+ * Wrench. Right click on a cable, endpoint or wireless transporter cycles the side role (pull, push, off); sneaking
+ * dismantles a cable or endpoint at once (what it drops goes into the inventory) and takes the upgrades of a wireless transporter
+ * face out.
  *
  * <p>On Forge and NeoForge this also declares the common {@code "wrench"} tool action ({@code canPerformAction}),
  * the de-facto cross-mod convention other wrenches (AE2, Create, EnderIO, Mekanism, ...) check for as well; that
@@ -76,7 +82,7 @@ public class WrenchItem extends Item {
 
     /**
      * Applies a wrench click to the block at {@code pos}: for a cable, endpoint or coder side this cycles its role
-     * or severs/reconnects a link (sneaking with an upgrade-capable block removes its upgrades instead); for a
+     * or severs/reconnects a link (sneaking dismantles the block instead); for a
      * wireless transporter sneaking takes the upgrades of the clicked face out. Shared between {@link #useOn} and, on
      * Forge/NeoForge, third-party wrenches handled by {@code ForgeWrenchInterop}.
      */
@@ -87,15 +93,11 @@ public class WrenchItem extends Item {
         if (state.getBlock() instanceof ConduitBlock conduit) {
             if (!level.isClientSide) {
                 if (player.isSecondaryUseActive()) {
-                    if (conduit.acceptsUpgrades()) {
-                        returnUpgrades(level, pos, conduit, player,
-                                conduit.pickSide(level, pos, state, clickLocation, clickedFace));
-                    } else {
-                        conduit.onWrenchSneak(level, pos, player);
-                    }
+                    // Sneaking dismantles the block at once; its upgrades drop with it (ConduitBlock.onRemove)
+                    dismantle(level, pos, player);
                 } else {
                     conduit.onWrench(level, pos, player,
-                            conduit.pickSide(level, pos, state, clickLocation, clickedFace));
+                            conduit.wrenchSide(level, pos, state, clickLocation, clickedFace));
                 }
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
@@ -108,6 +110,40 @@ public class WrenchItem extends Item {
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         return InteractionResult.PASS;
+    }
+
+    /**
+     * Breaks the block as if the player had mined it (drops, protection and break events included), without the
+     * mining time, and hands what it drops to the player: whatever fits goes straight into the inventory, the rest
+     * stays on the ground. Does nothing when the player may not break there.
+     */
+    private static void dismantle(Level level, BlockPos pos, Player player) {
+        if (!(player instanceof ServerPlayer serverPlayer) || !(level instanceof ServerLevel server)) {
+            return;
+        }
+        if (!serverPlayer.gameMode.destroyBlock(pos)) {
+            return;
+        }
+        // Everything the block dropped was spawned just now, in this very tick, around its position
+        boolean pickedUp = false;
+        for (ItemEntity drop : server.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(0.5),
+                entity -> entity.isAlive() && entity.tickCount == 0)) {
+            ItemStack stack = drop.getItem().copy();
+            int before = stack.getCount();
+            player.getInventory().add(stack);
+            if (stack.getCount() < before) {
+                pickedUp = true;
+            }
+            if (stack.isEmpty()) {
+                drop.discard();
+            } else {
+                drop.setItem(stack);
+            }
+        }
+        if (pickedUp) {
+            server.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ITEM_PICKUP,
+                    SoundSource.PLAYERS, 0.2F, 1.0F);
+        }
     }
 
     /** Gives all upgrades of the clicked port side to the player. */
@@ -126,7 +162,7 @@ public class WrenchItem extends Item {
         for (UpgradeType type : UpgradeType.VALUES) {
             int count = installed.count(type);
             if (count > 0) {
-                ItemStack stack = new ItemStack(ModItems.upgrade(type), count);
+                ItemStack stack = ModItems.stack(type, count);
                 if (!player.getInventory().add(stack) && !stack.isEmpty()) {
                     player.drop(stack, false);
                 }

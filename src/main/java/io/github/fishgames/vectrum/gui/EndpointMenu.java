@@ -362,7 +362,7 @@ public final class EndpointMenu extends AbstractContainerMenu implements Network
     /** Whether the upgrade type has a slot on this kind of screen. */
     public boolean hasUpgradeSlot(UpgradeType type) {
         return switch (kind()) {
-            case CABLE, ENERGY_CABLE -> type.fits(UpgradeType.Kind.LEGACY_CABLE);
+            case CABLE, ENERGY_CABLE -> type != UpgradeType.BASE && type.fits(UpgradeType.Kind.LEGACY_CABLE);
             default -> false;
         };
     }
@@ -510,7 +510,7 @@ public final class EndpointMenu extends AbstractContainerMenu implements Network
 
         List<String> ids = new ArrayList<>(filter.ids());
         for (int i = 0; i < GHOSTS; i++) {
-            ItemStack shown = i < ids.size() && serverKind.hasFilter() ? FilterIds.stackOf(ids.get(i)) : ItemStack.EMPTY;
+            ItemStack shown = i < ids.size() && serverKind.hasFilter() ? FilterIds.stackOf(ids.get(i), level != null ? level.registryAccess() : null) : ItemStack.EMPTY;
             if (!ItemStack.matches(filterSlots.getItem(i), shown)) {
                 filterSlots.setItem(i, shown);
             }
@@ -531,7 +531,7 @@ public final class EndpointMenu extends AbstractContainerMenu implements Network
         try {
             for (UpgradeType type : UpgradeType.VALUES) {
                 int count = upgrades.count(type);
-                ItemStack shown = count > 0 ? new ItemStack(ModItems.upgrade(type), count) : ItemStack.EMPTY;
+                ItemStack shown = count > 0 ? ModItems.stack(type, count) : ItemStack.EMPTY;
                 if (!ItemStack.matches(upgradeSlots.getItem(type.ordinal()), shown)) {
                     upgradeSlots.setItem(type.ordinal(), shown);
                 }
@@ -549,7 +549,9 @@ public final class EndpointMenu extends AbstractContainerMenu implements Network
         int[] counts = new int[UpgradeType.VALUES.length];
         for (UpgradeType type : UpgradeType.VALUES) {
             ItemStack stack = upgradeSlots.getItem(type.ordinal());
-            if (!stack.isEmpty() && stack.is(ModItems.upgrade(type))) {
+            if (type == UpgradeType.TIER) {
+                counts[type.ordinal()] = ModItems.tierOf(stack);
+            } else if (type != UpgradeType.BASE && !stack.isEmpty() && stack.is(ModItems.upgrade(type))) {
                 counts[type.ordinal()] = Math.min(stack.getCount(), type.maxCount());
             }
         }
@@ -813,12 +815,16 @@ public final class EndpointMenu extends AbstractContainerMenu implements Network
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return hasUpgradeSlot(type) && stack.is(ModItems.upgrade(type));
+            if (!hasUpgradeSlot(type)) {
+                return false;
+            }
+            return type == UpgradeType.TIER ? ModItems.tierOf(stack) > 0 && !hasItem()
+                    : stack.is(ModItems.upgrade(type));
         }
 
         @Override
         public int getMaxStackSize() {
-            return Math.min(type.maxCount(), 64);
+            return type == UpgradeType.TIER ? 1 : Math.min(type.maxCount(), 64);
         }
 
         @Override

@@ -133,10 +133,36 @@ public final class ModLanguageProvider implements DataProvider {
 
         // Upgrades
         for (UpgradeType type : UpgradeType.VALUES) {
+            if (type == UpgradeType.TIER || type == UpgradeType.BASE) {
+                continue;
+            }
             out.accept(Util.makeDescriptionId("item", ModItems.upgradeId(type)), upgradeName(type, german));
             out.accept(Util.makeDescriptionId("item", ModItems.upgradeId(type)) + ".tooltip",
                     upgradeTooltip(type, german));
         }
+        String[] tierNamesDe = {"Eisen", "Gold", "Diamant", "Netherit"};
+        String[] tierNamesEn = {"Iron", "Gold", "Diamond", "Netherite"};
+        for (int tier = 1; tier <= UpgradeType.TIERS; tier++) {
+            out.accept(Util.makeDescriptionId("item", ModItems.tierId(tier)),
+                    (german ? tierNamesDe : tierNamesEn)[tier - 1] + (german ? "-Upgrade" : " Upgrade"));
+            out.accept(Util.makeDescriptionId("item", ModItems.tierId(tier)) + ".tooltip", german
+                    ? "Leistungs-Upgrade, Stufe " + tier + " von 4: mehr pro \u00dcbergabe, k\u00fcrzere Pausen, bei Items mehr Sorten. Strom l\u00e4uft immer jeden Tick."
+                    : "Performance upgrade, tier " + tier + " of 4: more per transfer, shorter pauses, more item types. Energy always moves every tick.");
+        }
+        String[] retiredDe = {"Durchsatz", "Tempo", "Sorten"};
+        String[] retiredEn = {"Throughput", "Speed", "Types"};
+        for (int i = 0; i < ModItems.RETIRED.size(); i++) {
+            out.accept(Util.makeDescriptionId("item", ModItems.RETIRED.get(i).id()), german
+                    ? retiredDe[i] + "-Upgrade (veraltet, in der Werkbank wird eine Upgrade Base daraus)"
+                    : retiredEn[i] + " Upgrade (retired, turns into an upgrade base in the crafting table)");
+        }
+        out.accept("item." + Vectrum.MOD_ID + ".upgrade.tier", german
+                ? "Eines pro Seite, ersetzt Durchsatz, Tempo und Sorten" : "One per side, replaces throughput, speed and types");
+        out.accept("message." + Vectrum.MOD_ID + ".upgrade_tier_taken", german
+                ? "Hier steckt schon ein Leistungs-Upgrade (oder alte Upgrade Bases). Nimm sie zuerst heraus."
+                : "A performance upgrade (or leftover upgrade bases) is already in here. Take it out first.");
+        out.accept("message." + Vectrum.MOD_ID + ".upgrade_tier_added",
+                german ? "%s eingesetzt" : "%s installed");
         out.accept("item." + Vectrum.MOD_ID + ".upgrade.max",
                 german ? "H\u00f6chstens %s pro Baustein" : "Up to %s per block");
         out.accept("message." + Vectrum.MOD_ID + ".upgrade_added",
@@ -425,10 +451,15 @@ public final class ModLanguageProvider implements DataProvider {
                 ? "Empf\u00e4nger in anderen Dimensionen brauchen das Dimensions-Upgrade an beiden Enden"
                 : "Receivers in other dimensions need the dimension upgrade at both ends");
         out.accept(prefix + "source_empty", german ? "Quelle ist leer" : "Source is empty");
+        out.accept(prefix + "source_refuses", german
+                ? "Quelle hat Inhalt, gibt auf dieser Seite aber nichts her (Seiteneinstellung des Blocks pr\u00fcfen)"
+                : "Source holds goods but gives none on this side (check the side configuration of the block)");
         out.accept(prefix + "target_full", german ? "Ziel ist voll" : "Target is full");
         out.accept(prefix + "filter_blocks_all", german ? "Filter blockiert alles" : "Filter blocks everything");
         out.accept(prefix + "target_unloaded", german ? "Ziel in nicht geladenem Chunk" : "Target in an unloaded chunk");
         out.accept(prefix + "limit_reached", german ? "Durchsatzlimit erreicht" : "Throughput limit reached");
+        out.accept(prefix + "receives_push", german ? "Nachbar schiebt Energie selbst ins Kabel"
+                : "Neighbour pushes energy into the cable itself");
         out.accept("message." + Vectrum.MOD_ID + ".diagnosis_side", german ? "Seite %s (%s):" : "Side %s (%s):");
         out.accept("message." + Vectrum.MOD_ID + ".diagnosis_none",
                 german ? "An dieser Seite h\u00e4ngt kein Lager." : "No storage is attached to this side.");
@@ -437,9 +468,7 @@ public final class ModLanguageProvider implements DataProvider {
 
     private static String upgradeName(UpgradeType type, boolean german) {
         return switch (type) {
-            case THROUGHPUT -> german ? "Durchsatz-Upgrade" : "Throughput Upgrade";
-            case SPEED -> german ? "Tempo-Upgrade" : "Speed Upgrade";
-            case TYPES -> german ? "Sorten-Upgrade" : "Types Upgrade";
+            case TIER, BASE -> "";
             case DIMENSION -> german ? "Dimensions-Upgrade" : "Dimension Upgrade";
             case SMART -> german ? "Intelligentes Upgrade" : "Smart Upgrade";
             case CHANNEL -> german ? "Kanal-Upgrade" : "Channel Upgrade";
@@ -448,16 +477,11 @@ public final class ModLanguageProvider implements DataProvider {
 
     private static String upgradeTooltip(UpgradeType type, boolean german) {
         return switch (type) {
-            case THROUGHPUT -> german ? "Hebt das Durchsatzlimit pro Upgrade eine Stufe an (bis zu acht Upgrades)."
-                    : "Raises the throughput limit by one step per upgrade (up to eight).";
-            case SPEED -> german ? "Verk\u00fcrzt den Abstand zwischen zwei \u00dcbergaben pro Upgrade um ein gleiches Verh\u00e4ltnis, von zwei Sekunden bis auf einen Tick (bis zu acht Upgrades)."
-                    : "Shortens the time between two transfers by the same ratio per upgrade, from two seconds down to one tick (up to eight).";
-            case TYPES -> german ? "Erlaubt eine Item-Sorte mehr pro \u00dcbergabe (ohne Upgrade: eine)."
-                    : "Allows one more item type per transfer (one without upgrades).";
+            case TIER, BASE -> "";
             case DIMENSION -> german ? "Wireless Transporter: erlaubt Verbindungen in andere Dimensionen (beide Seiten brauchen es). Schleichen + Rechtsklick nimmt es heraus."
                     : "Wireless transporter: allows links to other dimensions (both ends need it). Sneak + right click removes it.";
-            case SMART -> german ? "Schaltet Filter, Priorit\u00e4t, Seite, Redstone, Kopieren und Einf\u00fcgen und die erweiterten Einstellungen frei (nur ein Upgrade)."
-                    : "Unlocks filter, priority, side, redstone, copy and paste and the advanced settings (one per side).";
+            case SMART -> german ? "Schaltet Filter, Priorit\u00e4t, Seite, Redstone, Kopieren und Einf\u00fcgen und die erweiterten Einstellungen frei (nur ein Upgrade; nicht f\u00fcr das Energiekabel)."
+                    : "Unlocks filter, priority, side, redstone, copy and paste and the advanced settings (one per side; not for the energy cable).";
             case CHANNEL -> german ? "Schaltet einen weiteren Kanal frei (bis zu acht Upgrades, neun Kan\u00e4le)."
                     : "Unlocks one more channel (up to eight upgrades, nine channels).";
         };

@@ -15,7 +15,8 @@ public final class Diagnosis {
      * <ul>
      * <li>1. no network: {@link FlowReason#NO_NETWORK}</li>
      * <li>2. no target: no target, no receiver or dimension lock</li>
-     * <li>3. empty source without a recent transfer: {@link FlowReason#SOURCE_EMPTY}</li>
+     * <li>3. empty source without a recent transfer: {@link FlowReason#SOURCE_EMPTY}; a source that holds goods but gives
+     * none: {@link FlowReason#SOURCE_REFUSES}</li>
      * <li>4. open targets: flowing, limit reached, or idle</li>
      * <li>5. no open target: full, filtered, unloaded, missing (each present kind)</li>
      * </ul>
@@ -36,6 +37,10 @@ public final class Diagnosis {
         }
         if (facts.sourceEmpty() && facts.lastMoved() <= 0) {
             reasons.add(FlowReason.SOURCE_EMPTY);
+            return reasons;
+        }
+        if (facts.refuses() && facts.lastMoved() <= 0) {
+            reasons.add(FlowReason.SOURCE_REFUSES);
             return reasons;
         }
         if (facts.open() > 0) {
@@ -100,15 +105,20 @@ public final class Diagnosis {
             return false;
         }
         if (!black(a) && !black(b)) {
-            return a.ids().stream().noneMatch(b.ids()::contains);
+            return a.ids().stream().noneMatch(x -> b.ids().stream().anyMatch(y -> ResourceFilter.overlap(x, y)));
         }
         if (!black(a)) {
-            return b.ids().containsAll(a.ids());
+            return a.ids().stream().allMatch(x -> blocks(b, x));
         }
         if (!black(b)) {
-            return a.ids().containsAll(b.ids());
+            return b.ids().stream().allMatch(x -> blocks(a, x));
         }
         return false;
+    }
+
+    /** Whether the blacklist blocks the id: it lists the id itself or, for an id with a variant, its plain item id. */
+    private static boolean blocks(ResourceFilter blacklist, String id) {
+        return blacklist.ids().contains(id) || blacklist.ids().contains(ResourceFilter.plainId(id));
     }
 
     /** Kind of the entries of a non-empty filter whose entries all have the same kind. */

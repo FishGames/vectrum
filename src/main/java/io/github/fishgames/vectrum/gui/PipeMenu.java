@@ -50,7 +50,7 @@ import java.util.function.UnaryOperator;
  *   <li>Buttons arrive as menu button ids ({@code BUTTON_*}); numbers chosen with the click fields arrive as messages.</li>
  *   <li>The filter slots (five per row) show the filter entries of the channel followed by one empty slot and the plus
  *   slot; with every entry one more slot appears. Five upgrade slots hold the upgrades of the side.</li>
- *   <li>The smart upgrade unlocks filter, access side, redstone, priority, copy and paste and the advanced settings.</li>
+ *   <li>The smart upgrade unlocks filter, access side, redstone, priority and the advanced settings; copy and paste are always there.</li>
  * </ul>
  */
 public final class PipeMenu extends AbstractContainerMenu implements NetworkHost {
@@ -60,9 +60,12 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
     public static final int FILTER_MAX = 40;
     /** Number of filter slots in the menu: every entry, one empty slot and the plus slot. */
     public static final int FILTER_CELLS = FILTER_MAX + 2;
-    /** Upgrade types with a slot, from top to bottom. */
-    public static final UpgradeType[] UPGRADES = {UpgradeType.THROUGHPUT, UpgradeType.SPEED, UpgradeType.TYPES,
-            UpgradeType.SMART, UpgradeType.CHANNEL, UpgradeType.DIMENSION};
+    /**
+     * Upgrade types with a slot, from top to bottom. The performance slot holds a tier upgrade, or the leftover upgrade
+     * bases of an old save. The smart upgrade comes late so that the energy cable, which takes none (E183), has no gap.
+     */
+    public static final UpgradeType[] UPGRADES = {UpgradeType.TIER, UpgradeType.CHANNEL, UpgradeType.SMART,
+            UpgradeType.DIMENSION};
 
     /** Quantity types in the order the menu numbers them; the same on both sides. */
     public static final List<TransportType> TYPE_ORDER = List.of(TransportType.ITEM, TransportType.FLUID,
@@ -103,7 +106,8 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
     // Flags
     private static final int FLAG_SMART = 1;
     private static final int FLAG_ENABLED = 2;
-    private static final int FLAG_BOTH = 4;
+    /** The block is the energy cable: no smart upgrade, no advanced settings. */
+    private static final int FLAG_ENERGY_CABLE = 4;
     private static final int FLAG_CLIPBOARD = 16;
     /** The channel has no chosen type: it takes the first type its storage offers. */
     private static final int FLAG_TYPE_AUTO = 32;
@@ -275,9 +279,9 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
         return (view[FIELD_FLAGS] & FLAG_WIRELESS) != 0;
     }
 
-    /** Whether the role is shown as push and pull (energy cable). */
+    /** The role button never shows "push and pull" any more (E180); kept for the screen. */
     public boolean both() {
-        return (view[FIELD_FLAGS] & FLAG_BOTH) != 0;
+        return false;
     }
 
     /** Whether filter entry {@code index} is a blacklist entry. */
@@ -353,6 +357,9 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
 
     /** Whether the slot of the upgrade type may take upgrades. */
     public boolean hasUpgradeSlot(UpgradeType type) {
+        if (type == UpgradeType.SMART && (view[FIELD_FLAGS] & FLAG_ENERGY_CABLE) != 0) {
+            return false;
+        }
         return type.fits(wireless() ? UpgradeType.Kind.WIRELESS : UpgradeType.Kind.CHANNEL_CABLE);
     }
 
@@ -398,10 +405,11 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
         syncUpgradeSlots(upgrades, networks.blockUpgrades(pos), conduit.isWireless());
         int unlocked = UpgradeEffects.channels(upgrades);
         channel = Math.max(0, Math.min(channel, unlocked - 1));
-        boolean smart = UpgradeEffects.smartUnlocked(upgrades);
         PortSettings settings = networks.settings(pos, side, channel);
         TransportType type = type();
-        EndpointMode defaultRole = conduit.defaultMode(level, pos.relative(side), type);
+        // A channel in energy mode has no advanced settings (E183)
+        boolean smart = UpgradeEffects.smartUnlocked(upgrades) && !TransportType.ENERGY.equals(type);
+        EndpointMode defaultRole = conduit.defaultMode(level, pos, side, type);
         EndpointMode role = switch (settings.role()) {
             case PULL -> EndpointMode.SOURCE;
             case PUSH -> EndpointMode.TARGET;
@@ -421,8 +429,8 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
         if (conduit.isWireless()) {
             flags |= FLAG_WIRELESS;
         }
-        if (!conduit.isWireless() && TransportType.ENERGY.equals(type) && role == EndpointMode.TARGET) {
-            flags |= FLAG_BOTH;
+        if (conduit instanceof io.github.fishgames.vectrum.block.ConduitBlock plain && plain.directionless()) {
+            flags |= FLAG_ENERGY_CABLE;
         }
         if (conduit.hasTypeChoice()) {
             flags |= FLAG_TYPE_CHOICE;
@@ -469,7 +477,7 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
 
         List<String> ids = new ArrayList<>(filter.ids());
         for (int i = 0; i < FILTER_CELLS; i++) {
-            ItemStack shown = i < ids.size() ? FilterIds.stackOf(ids.get(i)) : ItemStack.EMPTY;
+            ItemStack shown = i < ids.size() ? FilterIds.stackOf(ids.get(i), level != null ? level.registryAccess() : null) : ItemStack.EMPTY;
             if (!ItemStack.matches(filterSlots.getItem(i), shown)) {
                 filterSlots.setItem(i, shown);
             }
@@ -483,7 +491,11 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
             for (int i = 0; i < UPGRADES.length; i++) {
                 boolean fits = UPGRADES[i].fits(wireless ? UpgradeType.Kind.WIRELESS : UpgradeType.Kind.CHANNEL_CABLE);
                 int count = !fits ? 0 : (UPGRADES[i] == UpgradeType.DIMENSION ? blockUpgrades : upgrades).count(UPGRADES[i]);
-                ItemStack shown = count > 0 ? new ItemStack(ModItems.upgrade(UPGRADES[i]), count) : ItemStack.EMPTY;
+                ItemStack shown = count > 0 ? ModItems.stack(UPGRADES[i], count) : ItemStack.EMPTY;
+                if (UPGRADES[i] == UpgradeType.TIER && fits && count == 0 && upgrades.has(UpgradeType.BASE)) {
+                    // Leftover bases of an old save sit in the performance slot until they are taken out
+                    shown = ModItems.stack(UpgradeType.BASE, upgrades.count(UpgradeType.BASE));
+                }
                 if (!ItemStack.matches(upgradeSlots.getItem(i), shown)) {
                     upgradeSlots.setItem(i, shown);
                 }
@@ -507,6 +519,13 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
                 continue;
             }
             ItemStack stack = upgradeSlots.getItem(i);
+            if (UPGRADES[i] == UpgradeType.TIER) {
+                int tier = ModItems.tierOf(stack);
+                int bases = tier == 0 && !stack.isEmpty() && stack.is(ModItems.UPGRADE_BASE.get())
+                        ? Math.min(stack.getCount(), UpgradeType.MAX_BASES) : 0;
+                updated = updated.with(UpgradeType.TIER, tier).with(UpgradeType.BASE, bases);
+                continue;
+            }
             int count = !stack.isEmpty() && stack.is(ModItems.upgrade(UPGRADES[i]))
                     ? Math.min(stack.getCount(), UPGRADES[i].maxCount()) : 0;
             if (UPGRADES[i] == UpgradeType.DIMENSION) {
@@ -579,7 +598,7 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
     private static final Map<UUID, Clipboard> CLIPBOARDS = new HashMap<>();
 
     private void copy() {
-        if (smart() && channel < channels()) {
+        if (channel < channels()) {
             PortSettings settings = LevelNetworks.get(level).settings(pos, side, channel);
             CLIPBOARDS.put(owner, new Clipboard(kind(), conduit().isWireless(), settings, settings.enabled(channel)));
         }
@@ -587,7 +606,7 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
 
     private void paste() {
         Clipboard clipboard = CLIPBOARDS.get(owner);
-        if (clipboard == null || !smart() || !clipboard.kind().equals(kind()) || clipboard.wireless() != conduit().isWireless() || channel >= channels()) {
+        if (clipboard == null || !clipboard.kind().equals(kind()) || clipboard.wireless() != conduit().isWireless() || channel >= channels()) {
             return;
         }
         boolean smart = smart();
@@ -796,7 +815,14 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return hasUpgradeSlot(type) && stack.is(ModItems.upgrade(type));
+            if (!hasUpgradeSlot(type)) {
+                return false;
+            }
+            if (type == UpgradeType.TIER) {
+                // One performance upgrade per side; leftover bases can be taken out but not put in
+                return ModItems.tierOf(stack) > 0 && !hasItem();
+            }
+            return stack.is(ModItems.upgrade(type));
         }
 
         @Override
@@ -806,7 +832,13 @@ public final class PipeMenu extends AbstractContainerMenu implements NetworkHost
 
         @Override
         public int getMaxStackSize() {
-            return Math.min(type.maxCount(), 64);
+            return type == UpgradeType.TIER ? UpgradeType.MAX_BASES : Math.min(type.maxCount(), 64);
+        }
+
+        @Override
+        public int getMaxStackSize(ItemStack stack) {
+            return type == UpgradeType.TIER ? (ModItems.tierOf(stack) > 0 ? 1 : UpgradeType.MAX_BASES)
+                    : getMaxStackSize();
         }
     }
 

@@ -18,10 +18,9 @@ import java.util.Set;
 public final class ConfigFile {
     public static final String FILE_NAME = "vectrum.toml";
 
-    private static final long MAX_AMOUNT = 2_000_000_000L;
-    private static final long MAX_FACTOR = 1_000_000_000L;
+    private static final long MAX_AMOUNT = Integer.MAX_VALUE;
     private static final int MAX_TICKS = 72_000;
-    private static final int MAX_TABLE = VectrumConfig.MAX_UPGRADE_COUNT + 1;
+    private static final int MAX_TIERS = VectrumConfig.TIER_COUNT;
     private static final int MAX_PAUSES = 16;
 
     private ConfigFile() {
@@ -46,8 +45,9 @@ public final class ConfigFile {
         }
         try {
             List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-            boolean migrated = migrateAmounts(lines);
-            if (migrateTables(lines) || migrated) {
+            boolean migrated = migrateTiers(lines);
+            migrated |= migratePause(lines);
+            if (migrated) {
                 Files.write(file, lines, StandardCharsets.UTF_8);
             }
             return parse(lines);
@@ -56,22 +56,60 @@ public final class ConfigFile {
         }
     }
 
-    /** Upgrade tables of the first release: {@code key = value}; a file that still holds one gets the current table. */
-    private static final String[][] FORMER_TABLES = {
-            {"throughput", "[1, 4, 16, 64, 256, 1024, 4096]"},
-            {"speed", "[10, 5, 2, 1]"},
-            {"item_types", "[1, 2, 3, 4, 5]"}};
+    /** Marker line of a file that already has the amounts per tier (E181). */
+    static final String TIERS_MARKER = "# tiers: amount, speed and item types per performance tier";
 
-    /** Marker line of a file that already has the amounts of the current defaults (gas and source 500). */
-    static final String AMOUNTS_MARKER = "# amounts: gas and source 500";
+    /** Marker line of a file whose target pause has already been halved once (E182). */
+    static final String PAUSE_MARKER = "# pause: halved";
+
+    private static final String FORMER_PAUSE = "[20,40,80,100]";
 
     /**
-     * Once per file: gas and source of 1000, the former defaults, become the current default of 500. The marker line
-     * keeps later starts from changing a value the player set to 1000 on purpose.
+     * Once per file: the amounts, the throughput, speed and item type tables of the time before the performance tiers
+     * are dropped and the tier tables with their defaults are added. Settings of other sections stay as they are.
      */
-    static boolean migrateAmounts(List<String> lines) {
+    static boolean migrateTiers(List<String> lines) {
         for (String line : lines) {
-            if (line.trim().equals(AMOUNTS_MARKER)) {
+            if (line.trim().equals(TIERS_MARKER)) {
+                return false;
+            }
+        }
+        String section = "";
+        List<String> kept = new ArrayList<>();
+        for (String raw : lines) {
+            String line = stripComment(raw).trim();
+            if (line.startsWith("[") && line.endsWith("]") && !line.contains("=")) {
+                section = line.substring(1, line.length() - 1).trim();
+                if (section.equals("amount") || section.equals("upgrades")) {
+                    continue;
+                }
+            } else if (section.equals("amount") || section.equals("upgrades")) {
+                continue;
+            } else if (raw.trim().startsWith("# amounts:")) {
+                continue;
+            }
+            kept.add(raw);
+        }
+        while (!kept.isEmpty() && kept.get(kept.size() - 1).trim().isEmpty()) {
+            kept.remove(kept.size() - 1);
+        }
+        kept.add(0, TIERS_MARKER);
+        if (!kept.isEmpty()) {
+            kept.add("");
+        }
+        kept.addAll(List.of(renderTiers(VectrumConfig.DEFAULTS).split("\n")));
+        lines.clear();
+        lines.addAll(kept);
+        return true;
+    }
+
+    /**
+     * Once per file: a target pause that still holds the former default is replaced by the halved default. The marker
+     * line keeps later starts from changing a value the player set on purpose.
+     */
+    static boolean migratePause(List<String> lines) {
+        for (String line : lines) {
+            if (line.trim().equals(PAUSE_MARKER)) {
                 return false;
             }
         }
@@ -82,53 +120,35 @@ public final class ConfigFile {
                 continue;
             }
             String key = line.substring(0, eq).trim();
-            if ((key.equals("gas") || key.equals("source")) && line.substring(eq + 1).trim().equals("1000")) {
-                lines.set(i, key + " = " + (key.equals("gas") ? VectrumConfig.DEFAULTS.gasAmount()
-                        : VectrumConfig.DEFAULTS.sourceAmount()));
+            if (key.equals("target_pause") && line.substring(eq + 1).trim().replaceAll("\\s+", "").equals(FORMER_PAUSE)) {
+                lines.set(i, key + " = " + list(VectrumConfig.DEFAULTS.targetPauseTable()));
             }
         }
-        lines.add(0, AMOUNTS_MARKER);
+        lines.add(0, PAUSE_MARKER);
         return true;
     }
 
-    /** Replaces upgrade tables that equal the former defaults; true when a line changed. */
-    static boolean migrateTables(List<String> lines) {
-        VectrumConfig d = VectrumConfig.DEFAULTS;
-        String[] current = {list(d.throughputTable()), list(d.speedTable()), list(d.itemTypesTable())};
-        boolean changed = false;
-        for (int i = 0; i < lines.size(); i++) {
-            String line = stripComment(lines.get(i));
-            int eq = line.indexOf('=');
-            if (eq <= 0) {
-                continue;
-            }
-            String key = line.substring(0, eq).trim();
-            String value = line.substring(eq + 1).trim().replaceAll("\\s+", "");
-            for (int t = 0; t < FORMER_TABLES.length; t++) {
-                if (FORMER_TABLES[t][0].equals(key) && FORMER_TABLES[t][1].replaceAll("\\s+", "").equals(value)) {
-                    lines.set(i, key + " = " + current[t]);
-                    changed = true;
-                }
-            }
-        }
-        return changed;
+    private static String renderTiers(VectrumConfig config) {
+        StringBuilder out = new StringBuilder();
+        out.append("[tiers]\n");
+        out.append("item = ").append(list(config.amountTable("vectrum:item"))).append('\n');
+        out.append("fluid = ").append(list(config.amountTable("vectrum:fluid"))).append('\n');
+        out.append("energy = ").append(list(config.amountTable("vectrum:energy"))).append('\n');
+        out.append("gas = ").append(list(config.amountTable("vectrum:gas"))).append('\n');
+        out.append("source = ").append(list(config.amountTable("vectrum:source"))).append('\n');
+        out.append("heat = ").append(list(config.amountTable("vectrum:heat"))).append('\n');
+        out.append("speed = ").append(list(config.speedTable())).append('\n');
+        out.append("item_types = ").append(list(config.itemTypesTable())).append('\n');
+        return out.toString();
     }
 
     /** Settings written to a new file. */
     public static String render(VectrumConfig config) {
         StringBuilder out = new StringBuilder();
-        out.append(AMOUNTS_MARKER).append('\n');
-        out.append("[amount]\n");
-        out.append("item = ").append(config.itemAmount()).append('\n');
-        out.append("fluid = ").append(config.fluidAmount()).append('\n');
-        out.append("energy = ").append(config.energyAmount()).append('\n');
-        out.append("gas = ").append(config.gasAmount()).append('\n');
-        out.append("source = ").append(config.sourceAmount()).append('\n');
-        out.append("heat = ").append(config.heatAmount()).append("\n\n");
-        out.append("[upgrades]\n");
-        out.append("throughput = ").append(list(config.throughputTable())).append('\n');
-        out.append("speed = ").append(list(config.speedTable())).append('\n');
-        out.append("item_types = ").append(list(config.itemTypesTable())).append("\n\n");
+        out.append(TIERS_MARKER).append('\n');
+        out.append(PAUSE_MARKER).append('\n');
+        out.append("# Lists: none, iron, gold, diamond, netherite. Energy is an amount per tick.\n");
+        out.append(renderTiers(config)).append('\n');
         out.append("[wireless]\n");
         out.append("interval = ").append(config.wirelessInterval()).append("\n\n");
         out.append("[redstone]\n");
@@ -166,16 +186,15 @@ public final class ConfigFile {
 
         VectrumConfig d = VectrumConfig.DEFAULTS;
         Reader reader = new Reader(values, warnings);
-        VectrumConfig config = new VectrumConfig(
-                reader.number("amount.item", d.itemAmount(), 1, MAX_AMOUNT),
-                reader.number("amount.fluid", d.fluidAmount(), 1, MAX_AMOUNT),
-                reader.number("amount.energy", d.energyAmount(), 1, MAX_AMOUNT),
-                reader.number("amount.gas", d.gasAmount(), 1, MAX_AMOUNT),
-                reader.number("amount.source", d.sourceAmount(), 1, MAX_AMOUNT),
-                reader.number("amount.heat", d.heatAmount(), 1, MAX_AMOUNT),
-                reader.table("upgrades.throughput", d.throughputTable(), 1, MAX_FACTOR, MAX_TABLE),
-                toInts(reader.table("upgrades.speed", toLongs(d.speedTable()), 1, MAX_TICKS, MAX_TABLE)),
-                toInts(reader.table("upgrades.item_types", toLongs(d.itemTypesTable()), 1, 1024, MAX_TABLE)),
+        long[][] amounts = new long[VectrumConfig.AMOUNT_LAYERS.length][];
+        String[] keys = {"item", "fluid", "energy", "gas", "source", "heat"};
+        for (int i = 0; i < keys.length; i++) {
+            amounts[i] = reader.table("tiers." + keys[i], d.amountTable(VectrumConfig.AMOUNT_LAYERS[i]), 1, MAX_AMOUNT,
+                    MAX_TIERS);
+        }
+        VectrumConfig config = new VectrumConfig(amounts,
+                toInts(reader.table("tiers.speed", toLongs(d.speedTable()), 1, MAX_TICKS, MAX_TIERS)),
+                toInts(reader.table("tiers.item_types", toLongs(d.itemTypesTable()), 1, 1024, MAX_TIERS)),
                 (int) reader.number("wireless.interval", d.wirelessInterval(), 1, MAX_TICKS),
                 (int) reader.number("redstone.interval", d.redstoneInterval(), 1, MAX_TICKS),
                 (int) reader.number("performance.idle_interval_max", d.idleIntervalMax(), 0, MAX_TICKS),

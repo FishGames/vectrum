@@ -4,12 +4,14 @@ import io.github.fishgames.vectrum.transfer.ItemPort;
 import io.github.fishgames.vectrum.transfer.Port;
 import io.github.fishgames.vectrum.transfer.ResourceIds;
 import io.github.fishgames.vectrum.transfer.RunLimit;
+import io.github.fishgames.vectrum.transfer.TypeLog;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
 import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageView;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageUtil;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -24,14 +26,19 @@ final class FabricItemPort implements ItemPort {
         this.storage = storage;
     }
 
+    /** Filter id of a variant: the item id, with the potion or enchantments for the items that have them. */
+    private static String idOf(ItemVariant variant) {
+        return variant.hasNbt() ? ResourceIds.of(variant.toStack()) : ResourceIds.of(variant.getItem());
+    }
+
     @Override
-    public long moveTo(Port target, long max, Predicate<String> filter, int maxTypes) {
+    public long moveTo(Port target, long max, Predicate<String> filter, int maxTypes, TypeLog log) {
         if (max <= 0 || !(target instanceof FabricItemPort other) || other.storage == storage) {
             return 0;
         }
         Predicate<ItemVariant> allowed = filter == ALL
                 ? variant -> true
-                : variant -> filter.test(ResourceIds.of(variant.getItem()));
+                : variant -> filter.test(idOf(variant));
         if (maxTypes >= Integer.MAX_VALUE) {
             // One transaction per chunk
             long total = 0;
@@ -49,11 +56,13 @@ final class FabricItemPort implements ItemPort {
 
         // Type-limited move: one item type at a time
         Set<ItemVariant> moved = new HashSet<>();
+
         Set<ItemVariant> refused = new HashSet<>();
         long total = 0;
         while (total < max && !RunLimit.expired()) {
             ItemVariant candidate = StorageUtil.findExtractableResource(storage,
                     variant -> !refused.contains(variant) && allowed.test(variant)
+                            && (log == null || !log.<ItemVariant>held().contains(variant))
                             && (moved.contains(variant) || moved.size() < maxTypes), null);
             if (candidate == null) {
                 break;
@@ -67,6 +76,21 @@ final class FabricItemPort implements ItemPort {
                 refused.add(candidate);
             }
         }
+        if (log != null && moved.size() >= maxTypes) {
+            // Types held back by the type limit that the target would have taken: lower priority targets must not
+            // take them this round
+            List<ItemVariant> held = log.held();
+            for (StorageView<ItemVariant> view : storage) {
+                ItemVariant variant = view.getResource();
+                if (view.isResourceBlank() || moved.contains(variant) || refused.contains(variant)
+                        || held.contains(variant) || !allowed.test(variant)) {
+                    continue;
+                }
+                if (StorageUtil.simulateInsert(other.storage, variant, 1, null) > 0) {
+                    held.add(variant);
+                }
+            }
+        }
         return total;
     }
 
@@ -74,7 +98,7 @@ final class FabricItemPort implements ItemPort {
     public boolean canGive(Predicate<String> filter) {
         for (StorageView<ItemVariant> view : storage) {
             if (!view.isResourceBlank() && view.getAmount() > 0
-                    && (filter == ALL || filter.test(ResourceIds.of(view.getResource().getItem())))) {
+                    && (filter == ALL || filter.test(idOf(view.getResource())))) {
                 return true;
             }
         }

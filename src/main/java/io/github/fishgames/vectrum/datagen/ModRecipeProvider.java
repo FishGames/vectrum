@@ -155,9 +155,19 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .define('Q', Items.QUARTZ)
                 .unlockedBy(getHasName(Items.QUARTZ), has(Items.QUARTZ))
                 .save(writer);
-        upgrade(writer, UpgradeType.THROUGHPUT, Ingredient.of(Items.CHEST, Items.BARREL));
-        upgrade(writer, UpgradeType.SPEED, Ingredient.of(Items.SUGAR));
-        upgrade(writer, UpgradeType.TYPES, Ingredient.of(Items.AMETHYST_SHARD));
+        // Performance upgrades: redstone in the corners, the ingot of the tier on the four sides, in the centre the
+        // upgrade base (iron) or the upgrade of the tier before (E185)
+        tier(writer, 1, Items.IRON_INGOT);
+        tier(writer, 2, Items.GOLD_INGOT);
+        tier(writer, 3, Items.DIAMOND);
+        tier(writer, 4, Items.NETHERITE_INGOT);
+        // The retired upgrades turn back into an upgrade base
+        for (var retired : ModItems.RETIRED) {
+            ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, ModItems.UPGRADE_BASE.get())
+                    .requires(retired.get())
+                    .unlockedBy(getHasName(retired.get()), has(retired.get()))
+                    .save(writer, io.github.fishgames.vectrum.Vectrum.id(retired.id().getPath() + "_to_base"));
+        }
         upgrade(writer, UpgradeType.SMART, Ingredient.of(Items.PAPER));
         upgrade(writer, UpgradeType.CHANNEL, Ingredient.of(Items.ENDER_EYE));
         ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, ModItems.upgrade(UpgradeType.DIMENSION))
@@ -165,6 +175,27 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .requires(Items.ENDER_EYE)
                 .requires(Items.DIAMOND)
                 .unlockedBy(getHasName(Items.ENDER_EYE), has(Items.ENDER_EYE))
+                .save(writer);
+    }
+
+    /**
+     * Performance upgrade of a tier: redstone dust in the corners, {@code side} (the ingot or gem of the tier) on the
+     * four sides, and in the centre the upgrade base for the first tier and the upgrade of the tier before for the rest.
+     */
+    //? if >=1.21 {
+    /*private void tier(RecipeOutput writer, int tier, net.minecraft.world.level.ItemLike side) {
+    *///?} else {
+    private void tier(Consumer<FinishedRecipe> writer, int tier, net.minecraft.world.level.ItemLike side) {
+    //?}
+        net.minecraft.world.level.ItemLike centre = tier == 1 ? ModItems.UPGRADE_BASE.get() : ModItems.tierItem(tier - 1);
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, ModItems.tierItem(tier))
+                .pattern("RSR")
+                .pattern("SCS")
+                .pattern("RSR")
+                .define('R', Items.REDSTONE)
+                .define('S', side)
+                .define('C', centre)
+                .unlockedBy(getHasName(centre), has(centre))
                 .save(writer);
     }
 

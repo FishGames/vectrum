@@ -58,6 +58,9 @@ public final class VectrumJeiPlugin implements IModPlugin {
             }
             IIngredientHelper<I> helper = ingredients.getIngredientHelper(ingredient.getType());
             ResourceLocation id = helper.getResourceLocation(ingredient.getIngredient());
+            // An item stack carries its variant (potion, enchantments); the plain id would turn every potion into "minecraft:potion"
+            String filterId = ingredient.getIngredient() instanceof net.minecraft.world.item.ItemStack stack
+                    && !stack.isEmpty() ? io.github.fishgames.vectrum.transfer.ResourceIds.of(stack) : id.toString();
             for (Slot slot : screen.containerMenu().slots) {
                 if (screen.filterSlot(slot) && slot.isActive()) {
                     Rect2i area = new Rect2i(screen.left() + slot.x, screen.top() + slot.y, 16, 16);
@@ -69,7 +72,7 @@ public final class VectrumJeiPlugin implements IModPlugin {
 
                         @Override
                         public void accept(I dropped) {
-                            VectrumNet.sendFilterId(id.toString());
+                            VectrumNet.sendFilterId(filterId);
                         }
                     });
                 }

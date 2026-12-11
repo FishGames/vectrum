@@ -8,6 +8,7 @@ import io.github.fishgames.vectrum.command.VectrumCommands;
 import io.github.fishgames.vectrum.datagen.VectrumDataGen;
 import io.github.fishgames.vectrum.gui.EndpointMenu;
 import io.github.fishgames.vectrum.gui.PipeMenu;
+import io.github.fishgames.vectrum.registry.ModBlockEntities;
 import io.github.fishgames.vectrum.registry.ModMenus;
 import io.github.fishgames.vectrum.registry.Registration;
 import io.github.fishgames.vectrum.core.transport.TransportType;
@@ -51,6 +52,7 @@ public final class VectrumForge {
         }
         ModMenus.setEndpointFactory(() -> IForgeMenuType.create((id, inventory, buffer) -> new EndpointMenu(id, inventory)));
         ModMenus.setPipeFactory(() -> IForgeMenuType.create((id, inventory, buffer) -> new PipeMenu(id, inventory)));
+        ModBlockEntities.setRelayFactory(ForgeRelayEntity::new);
         Vectrum.init();
         ForgeNet.init();
         modBus.addListener(VectrumForge::onRegister);
@@ -75,6 +77,7 @@ public final class VectrumForge {
         bind(event, Registries.ITEM);
         bind(event, Registries.CREATIVE_MODE_TAB);
         bind(event, Registries.MENU);
+        bind(event, Registries.BLOCK_ENTITY_TYPE);
     }
 
     private static <T> void bind(RegisterEvent event, ResourceKey<? extends Registry<T>> registry) {

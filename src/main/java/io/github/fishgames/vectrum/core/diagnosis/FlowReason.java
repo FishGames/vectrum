@@ -11,10 +11,13 @@ public enum FlowReason {
     NO_RECEIVER("no_receiver"),
     DIMENSION_LOCKED("dimension_locked"),
     SOURCE_EMPTY("source_empty"),
+    SOURCE_REFUSES("source_refuses"),
     TARGET_FULL("target_full"),
     FILTER_BLOCKS_ALL("filter_blocks_all"),
     TARGET_UNLOADED("target_unloaded"),
-    LIMIT_REACHED("limit_reached");
+    LIMIT_REACHED("limit_reached"),
+    /** The neighbour pushes energy into the cable itself (E180); there is nothing to pull. */
+    RECEIVES_PUSH("receives_push");
 
     private final String id;
 
@@ -28,6 +31,6 @@ public enum FlowReason {
 
     /** Whether the reason explains a stall. */
     public boolean isProblem() {
-        return this != FLOWING && this != IDLE && this != LIMIT_REACHED;
+        return this != FLOWING && this != IDLE && this != LIMIT_REACHED && this != RECEIVES_PUSH;
     }
 }

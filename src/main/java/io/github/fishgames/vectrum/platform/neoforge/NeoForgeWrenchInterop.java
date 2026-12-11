@@ -3,8 +3,12 @@ package io.github.fishgames.vectrum.platform.neoforge;
 import io.github.fishgames.vectrum.block.ConduitBlock;
 import io.github.fishgames.vectrum.block.WirelessBlock;
 import io.github.fishgames.vectrum.item.WrenchItem;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,6 +26,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  */
 final class NeoForgeWrenchInterop {
     private static final ItemAbility WRENCH_ACTION = ItemAbility.get("wrench");
+    /** The convention of NeoForge 1.21: wrenches of all mods are in the item tag {@code c:tools/wrench}. */
+    private static final TagKey<Item> WRENCH_TAG = TagKey.create(Registries.ITEM,
+            ResourceLocation.fromNamespaceAndPath("c", "tools/wrench"));
 
     private NeoForgeWrenchInterop() {
     }
@@ -30,9 +37,14 @@ final class NeoForgeWrenchInterop {
         NeoForge.EVENT_BUS.addListener(NeoForgeWrenchInterop::onRightClickBlock);
     }
 
+    /** A wrench by tag (the NeoForge convention) or by the older {@code wrench} item ability. */
+    private static boolean isWrench(ItemStack stack) {
+        return stack.is(WRENCH_TAG) || stack.canPerformAction(WRENCH_ACTION);
+    }
+
     private static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         ItemStack stack = event.getItemStack();
-        if (stack.getItem() instanceof WrenchItem || !stack.canPerformAction(WRENCH_ACTION)) {
+        if (stack.getItem() instanceof WrenchItem || !isWrench(stack)) {
             return;
         }
         Level level = event.getLevel();

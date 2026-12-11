@@ -26,10 +26,13 @@ import java.util.List;
  */
 public class UpgradeItem extends Item {
     private final UpgradeType type;
+    /** For the performance upgrade its tier (1 to 4), otherwise 0. */
+    private final int tier;
 
-    public UpgradeItem(UpgradeType type, Properties properties) {
+    public UpgradeItem(UpgradeType type, int tier, Properties properties) {
         super(properties);
         this.type = type;
+        this.tier = tier;
     }
 
     @Override
@@ -55,7 +58,7 @@ public class UpgradeItem extends Item {
             tell(player, Component.translatable("message.vectrum.upgrade_wireless_only", name));
             return InteractionResult.CONSUME;
         }
-        if (!conduit.acceptsUpgrades() || !type.fits(conduit.upgradeKind())) {
+        if (!conduit.takesUpgrade(type)) {
             tell(player, Component.translatable("message.vectrum.upgrade_not_supported"));
             return InteractionResult.CONSUME;
         }
@@ -67,6 +70,19 @@ public class UpgradeItem extends Item {
         // The upgrade goes to the port side the click points at
         Direction side = conduit.pickSide(level, pos, state, context.getClickLocation(), context.getClickedFace());
         Upgrades installed = networks.upgrades(pos, side);
+        if (type == UpgradeType.TIER) {
+            // One performance upgrade per side: the one in place has to come out first
+            if (installed.has(UpgradeType.TIER) || installed.has(UpgradeType.BASE)) {
+                tell(player, Component.translatable("message.vectrum.upgrade_tier_taken"));
+                return InteractionResult.CONSUME;
+            }
+            networks.setUpgrades(pos, side, installed.with(UpgradeType.TIER, tier));
+            if (player == null || !player.getAbilities().instabuild) {
+                context.getItemInHand().shrink(1);
+            }
+            tell(player, Component.translatable("message.vectrum.upgrade_tier_added", name));
+            return InteractionResult.CONSUME;
+        }
         if (installed.freeSlots(type) <= 0) {
             tell(player, Component.translatable("message.vectrum.upgrade_full", name, type.maxCount()));
             return InteractionResult.CONSUME;
@@ -144,7 +160,9 @@ public class UpgradeItem extends Item {
     //?}
         tooltip.add(Component.translatable(getDescriptionId() + ".tooltip")
                 .withStyle(net.minecraft.ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("item.vectrum.upgrade.max", type.maxCount())
+        tooltip.add(type == UpgradeType.TIER
+                ? Component.translatable("item.vectrum.upgrade.tier").withStyle(net.minecraft.ChatFormatting.DARK_GRAY)
+                : Component.translatable("item.vectrum.upgrade.max", type.maxCount())
                 .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
     }
 }

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "vectrum:speed_upgrade"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "vectrum:upgrade_base"
+  }
+}

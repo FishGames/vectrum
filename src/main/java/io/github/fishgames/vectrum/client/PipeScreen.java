@@ -1,6 +1,7 @@
 package io.github.fishgames.vectrum.client;
 
 import io.github.fishgames.vectrum.Vectrum;
+import io.github.fishgames.vectrum.core.upgrade.UpgradeType;
 import io.github.fishgames.vectrum.gui.PipeMenu;
 import io.github.fishgames.vectrum.net.VectrumNet;
 import net.minecraft.client.Minecraft;
@@ -316,8 +317,8 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         priorityField.visible = main && smart;
         redstoneButton.visible = main && smart;
         settingsButton.visible = main && smart;
-        copyButton.visible = main && smart;
-        pasteButton.visible = main && smart;
+        copyButton.visible = main;
+        pasteButton.visible = main;
         pasteButton.active = menu.hasClipboard();
         if (!smart || advanced) {
             addingId = false;
@@ -535,12 +536,12 @@ public final class PipeScreen extends AbstractContainerScreen<PipeMenu> implemen
         if (smart) {
             GuiPanels.panel(graphics, x - 107, y, 104, 17 + 18 * rows + 7 + (addingId ? BUTTON + 3 : 0));
         }
-        if (menu.wireless()) {
-            // The wireless transporter takes smart, channel and dimension upgrades: the lower three slots
-            GuiPanels.panel(graphics, x + 179, y + 54, 28, 63);
-        } else {
-            GuiPanels.panel(graphics, x + 179, y, 28, 99);
+        int upgradeSlots = 0;
+        for (UpgradeType type : PipeMenu.UPGRADES) {
+            upgradeSlots += menu.hasUpgradeSlot(type) ? 1 : 0;
         }
+        // The wireless transporter takes channel, smart and dimension upgrades: its panel starts below the first slot
+        GuiPanels.panel(graphics, x + 179, y + (menu.wireless() ? 18 : 0), 28, 9 + 18 * upgradeSlots);
         GuiPanels.panel(graphics, x, y, 176, 189);
         drawSelectedTab(graphics, x + TAB_X + TAB_STEP * selected, y);
         for (int i = 0; i < menu.channels(); i++) {

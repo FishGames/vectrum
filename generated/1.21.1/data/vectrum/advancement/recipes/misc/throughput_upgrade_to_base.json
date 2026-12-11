@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "vectrum:throughput_upgrade_to_base"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    },
+    "has_throughput_upgrade": {
+      "conditions": {
+        "items": [
+          {
+            "items": "vectrum:throughput_upgrade"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_throughput_upgrade"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "vectrum:throughput_upgrade_to_base"
+    ]
+  }
+}

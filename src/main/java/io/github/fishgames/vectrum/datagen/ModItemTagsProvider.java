@@ -9,6 +9,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.tags.TagsProvider;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 
@@ -33,8 +34,33 @@ public final class ModItemTagsProvider extends TagsProvider<Item> {
         tag(CABLES).addOptional(Vectrum.id("gas_pipe"));
         tag(CABLES).addOptional(Vectrum.id("source_pipe"));
         tag(CABLES).addOptional(Vectrum.id("heat_pipe"));
+        // Other mods treat every item in these tags as a wrench
+        ResourceKey<Item> wrench = ResourceKey.create(Registries.ITEM, ModItems.WRENCH.id());
+        for (TagKey<Item> tag : wrenchTags()) {
+            tag(tag).add(wrench);
+        }
         for (UpgradeType type : UpgradeType.VALUES) {
+            if (type == UpgradeType.BASE) {
+                continue;
+            }
+            if (type == UpgradeType.TIER) {
+                for (int tier = 1; tier <= UpgradeType.TIERS; tier++) {
+                    tag(UPGRADES).add(ResourceKey.create(Registries.ITEM, ModItems.tierId(tier)));
+                }
+                continue;
+            }
             tag(UPGRADES).add(ResourceKey.create(Registries.ITEM, ModItems.upgradeId(type)));
         }
+    }
+
+    /** Item tags of the common wrench conventions of this Minecraft version. */
+    private static List<TagKey<Item>> wrenchTags() {
+        //? if >=1.21 {
+        /*return List.of(TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "tools/wrench")));
+        *///?} else {
+        return List.of(TagKey.create(Registries.ITEM, new ResourceLocation("forge", "tools/wrench")),
+                TagKey.create(Registries.ITEM, new ResourceLocation("c", "tools/wrench")),
+                TagKey.create(Registries.ITEM, new ResourceLocation("c", "wrenches")));
+        //?}
     }
 }

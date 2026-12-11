@@ -1,6 +1,5 @@
 package io.github.fishgames.vectrum.core.upgrade;
 
-import io.github.fishgames.vectrum.core.config.VectrumConfig;
 import io.github.fishgames.vectrum.core.network.BlockCoord;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +17,7 @@ class UpgradesTest {
 
         assertTrue(none.isEmpty());
         assertEquals(0, none.total());
-        assertEquals(4, UpgradeEffects.throughput(4, none));
+        assertEquals(8, UpgradeEffects.amount("vectrum:item", none));
         assertEquals(40, UpgradeEffects.interval(none));
         assertEquals(1, UpgradeEffects.maxTypes(none));
         assertFalse(UpgradeEffects.smartUnlocked(none));
@@ -26,69 +25,76 @@ class UpgradesTest {
 
     @Test
     void countsAreClampedToTheMaximumOfEachType() {
-        Upgrades u = Upgrades.EMPTY.with(UpgradeType.THROUGHPUT, 99).with(UpgradeType.SMART, 5).with(UpgradeType.SPEED, -3);
+        Upgrades u = Upgrades.EMPTY.with(UpgradeType.TIER, 99).with(UpgradeType.SMART, 5).with(UpgradeType.CHANNEL, -3);
 
-        assertEquals(UpgradeType.THROUGHPUT.maxCount(), u.count(UpgradeType.THROUGHPUT));
+        assertEquals(UpgradeType.TIERS, u.count(UpgradeType.TIER));
         assertEquals(1, u.count(UpgradeType.SMART));
-        assertEquals(0, u.count(UpgradeType.SPEED));
+        assertEquals(0, u.count(UpgradeType.CHANNEL));
         assertEquals(0, u.freeSlots(UpgradeType.SMART));
     }
 
     @Test
     void allZeroCollapsesToTheSharedEmptyInstance() {
-        Upgrades u = Upgrades.EMPTY.with(UpgradeType.TYPES, 2).with(UpgradeType.TYPES, 0);
+        Upgrades u = Upgrades.EMPTY.with(UpgradeType.TIER, 2).with(UpgradeType.TIER, 0);
 
         assertSame(Upgrades.EMPTY, u);
         assertSame(Upgrades.EMPTY, Upgrades.of(new int[]{0, 0}));
     }
 
     @Test
-    void itemThroughputFollowsTheEightSteps() {
-        long[] expected = {4, 8, 16, 32, 64, 192, 576, 1728, 10_000};
-        assertEquals(8, UpgradeType.THROUGHPUT.maxCount());
-        for (int n = 0; n < expected.length; n++) {
-            Upgrades u = Upgrades.EMPTY.with(UpgradeType.THROUGHPUT, n);
-            assertEquals(expected[n], UpgradeEffects.throughput(4, u));
+    void theTiersStepTheItemAmountsUp() {
+        long[] expected = {8, 16, 64, 256, 10_000};
+        for (int tier = 0; tier <= UpgradeType.TIERS; tier++) {
+            assertEquals(expected[tier], UpgradeEffects.amount("vectrum:item", Upgrades.EMPTY.with(UpgradeType.TIER, tier)));
         }
     }
 
     @Test
-    void maximumsAreEightEightEightOneEight() {
-        assertEquals(8, UpgradeType.THROUGHPUT.maxCount());
-        assertEquals(8, UpgradeType.SPEED.maxCount());
-        assertEquals(8, UpgradeType.TYPES.maxCount());
+    void theTiersShortenTheIntervalAndAddItemTypes() {
+        int[] interval = {40, 20, 10, 5, 1};
+        int[] types = {1, 1, 1, 2, 8};
+        for (int tier = 0; tier <= UpgradeType.TIERS; tier++) {
+            Upgrades u = Upgrades.EMPTY.with(UpgradeType.TIER, tier);
+            assertEquals(interval[tier], UpgradeEffects.interval(u));
+            assertEquals(types[tier], UpgradeEffects.maxTypes(u));
+        }
+    }
+
+    @Test
+    void maximums() {
+        assertEquals(4, UpgradeType.TIER.maxCount());
+        assertEquals(64, UpgradeType.BASE.maxCount());
         assertEquals(1, UpgradeType.SMART.maxCount());
         assertEquals(8, UpgradeType.CHANNEL.maxCount());
     }
 
     @Test
-    void throughputSaturatesInsteadOfOverflowing() {
-        Upgrades u = Upgrades.EMPTY.with(UpgradeType.THROUGHPUT, UpgradeType.THROUGHPUT.maxCount());
+    void aTierAndLeftoverBasesExcludeEachOther() {
+        Upgrades bases = Upgrades.EMPTY.with(UpgradeType.BASE, 12);
+        Upgrades tier = bases.with(UpgradeType.TIER, 2);
 
-        assertEquals(Long.MAX_VALUE, UpgradeEffects.throughput(Long.MAX_VALUE / 2, u));
-        assertEquals(0, UpgradeEffects.throughput(0, u));
+        assertEquals(12, bases.count(UpgradeType.BASE));
+        assertEquals(0, tier.count(UpgradeType.BASE));
+        assertEquals(2, tier.count(UpgradeType.TIER));
+        assertEquals(0, tier.with(UpgradeType.BASE, 3).count(UpgradeType.TIER));
+        assertEquals(0, Upgrades.of(new int[]{2, 5}).count(UpgradeType.BASE));
     }
 
     @Test
-    void speedFollowsTheConfiguredTable() {
-        int[] expected = {40, 25, 16, 10, 6, 4, 3, 2, 1};
-        for (int n = 0; n < expected.length; n++) {
-            assertEquals(expected[n], UpgradeEffects.interval(Upgrades.EMPTY.with(UpgradeType.SPEED, n)));
-        }
-    }
+    void leftoverBasesDoNothing() {
+        Upgrades bases = Upgrades.EMPTY.with(UpgradeType.BASE, 40);
 
-    @Test
-    void typesAddOnePerUpgrade() {
-        assertEquals(5, UpgradeEffects.maxTypes(Upgrades.EMPTY.with(UpgradeType.TYPES, 4)));
-        assertEquals(9, UpgradeEffects.maxTypes(Upgrades.EMPTY.with(UpgradeType.TYPES, 8)));
+        assertEquals(8, UpgradeEffects.amount("vectrum:item", bases));
+        assertEquals(40, UpgradeEffects.interval(bases));
+        assertEquals(1, UpgradeEffects.maxTypes(bases));
     }
 
     @Test
     void storedArraysRoundTripAndTolerateGarbage() {
-        Upgrades u = Upgrades.EMPTY.with(UpgradeType.SPEED, 2).with(UpgradeType.SMART, 1);
+        Upgrades u = Upgrades.EMPTY.with(UpgradeType.TIER, 2).with(UpgradeType.SMART, 1);
 
         assertEquals(u, Upgrades.of(u.toArray()));
-        assertEquals(VectrumConfig.MAX_UPGRADE_COUNT, Upgrades.of(new int[]{1000}).count(UpgradeType.THROUGHPUT));
+        assertEquals(UpgradeType.TIERS, Upgrades.of(new int[]{1000}).count(UpgradeType.TIER));
         assertEquals(0, Upgrades.of(new int[]{-5, -5}).total());
     }
 
@@ -96,20 +102,20 @@ class UpgradesTest {
     void tableKeepsSetsPerSlotAndTakesThemBack() {
         UpgradeTable table = new UpgradeTable();
         Upgrades filter = Upgrades.EMPTY.with(UpgradeType.SMART, 1);
-        Upgrades speed = Upgrades.EMPTY.with(UpgradeType.SPEED, 2);
+        Upgrades tier = Upgrades.EMPTY.with(UpgradeType.TIER, 2);
 
         assertFalse(table.set(A, 0, Upgrades.EMPTY));
         assertTrue(table.set(A, 0, filter));
         assertFalse(table.set(A, 0, filter));
-        assertTrue(table.set(A, 3, speed));
+        assertTrue(table.set(A, 3, tier));
         assertEquals(1, table.size());
         assertEquals(filter, table.get(A, 0));
-        assertEquals(speed, table.get(A, 3));
+        assertEquals(tier, table.get(A, 3));
         assertTrue(table.get(A, 1).isEmpty());
 
         int[] taken = table.take(A);
         assertEquals(1, taken[UpgradeType.SMART.ordinal()]);
-        assertEquals(2, taken[UpgradeType.SPEED.ordinal()]);
+        assertEquals(2, taken[UpgradeType.TIER.ordinal()]);
         assertEquals(0, table.size());
         assertTrue(table.get(A, 0).isEmpty());
     }
@@ -133,11 +139,26 @@ class UpgradesTest {
     }
 
     @Test
+    void tierNamesRoundTrip() {
+        for (int tier = 1; tier <= UpgradeType.TIERS; tier++) {
+            assertEquals(tier, UpgradeType.tierByName(UpgradeType.TIER_NAMES[tier - 1]));
+        }
+        assertEquals(0, UpgradeType.tierByName("copper"));
+    }
+
+    @Test
     void dimensionUpgradeIsWirelessOnly() {
         assertTrue(UpgradeType.DIMENSION.wireless());
         for (UpgradeType type : UpgradeType.VALUES) {
             assertEquals(type == UpgradeType.DIMENSION, type.wireless());
         }
+    }
+
+    @Test
+    void performanceUpgradesDoNotFitTheWirelessTransporter() {
+        assertFalse(UpgradeType.TIER.fits(UpgradeType.Kind.WIRELESS));
+        assertTrue(UpgradeType.TIER.fits(UpgradeType.Kind.CHANNEL_CABLE));
+        assertTrue(UpgradeType.TIER.fits(UpgradeType.Kind.LEGACY_CABLE));
     }
 
     @Test
@@ -149,13 +170,5 @@ class UpgradesTest {
         assertFalse(UpgradeEffects.canLink(false, with, Upgrades.EMPTY));
         assertFalse(UpgradeEffects.canLink(false, Upgrades.EMPTY, with));
         assertTrue(UpgradeEffects.canLink(false, with, with));
-    }
-
-    @Test
-    void storedCountsWithoutTheNewestTypeStillLoad() {
-        Upgrades old = Upgrades.of(new int[]{1, 2, 3});
-
-        assertEquals(3, old.count(UpgradeType.TYPES));
-        assertFalse(old.has(UpgradeType.DIMENSION));
     }
 }

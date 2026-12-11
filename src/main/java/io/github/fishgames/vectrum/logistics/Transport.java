@@ -14,6 +14,7 @@ import io.github.fishgames.vectrum.core.routing.Router;
 import io.github.fishgames.vectrum.core.transport.TransportType;
 import io.github.fishgames.vectrum.core.upgrade.UpgradeEffects;
 import io.github.fishgames.vectrum.transfer.Port;
+import io.github.fishgames.vectrum.transfer.TypeLog;
 import io.github.fishgames.vectrum.transfer.Ports;
 import io.github.fishgames.vectrum.transfer.RunLimit;
 import io.github.fishgames.vectrum.world.LevelNetworks;
@@ -32,7 +33,7 @@ import java.util.function.ToDoubleFunction;
 
 /**
  * Quantity transport (items, fluids, energy, gas): direct hand-over from source sides to target sides of the same
- * network (energy: a push side is both); storage access goes through {@link Ports}.
+ * network; storage access goes through {@link Ports}. Energy is split evenly among the receivers every tick (E183).
  * <ul>
  * <li>Routing cascade: filter, priority, distribution mode ({@link Router}).</li>
  * <li>Source filter and target filter must both match; priority is a target setting, distribution mode a source
@@ -66,7 +67,7 @@ public final class Transport {
         long now = level.getGameTime();
         List<TransportType> types = block.transportTypes();
         LevelNetworks.Gating gating = block.gating();
-        // Channels to run, per type of the block: pull channels; for energy also push channels
+        // Channels to run, per type of the block: the pull channels
         long[] masks = new long[types.size()];
         long due = 0;
         Boolean powered = null;
@@ -81,19 +82,19 @@ public final class Transport {
                     continue;
                 }
                 TransportType channelType = block.channelType(networks, level, pos, side, channel);
-                EndpointMode role = networks.channelRole(pos, side, channel,
-                        block.defaultMode(level, pos.relative(side), channelType));
-                if (role == EndpointMode.OFF) {
+                EndpointMode role = networks.channelRole(block, level, pos, side, channel, channelType);
+                if (role != EndpointMode.SOURCE) {
                     continue;
                 }
-                boolean pulls = role == EndpointMode.SOURCE;
-                // a push channel also takes energy out of its storage
-                boolean pushesEnergy = TransportType.ENERGY.equals(channelType) && role == EndpointMode.TARGET;
-                if (!pulls && !pushesEnergy) {
+                boolean energy = TransportType.ENERGY.equals(channelType);
+                if (energy && block.passive(level, pos, side)) {
+                    // The neighbour pushes into the cable's own storage (E180); there is nothing to pull from it
                     continue;
                 }
-                // Redstone control: a channel with a mode other than ignore only runs while the signal allows it
-                RedstoneMode redstone = networks.effectiveSettings(pos, side, channel, gating).redstone();
+                // Redstone control: a channel with a mode other than ignore only runs while the signal allows it;
+                // energy has none (E183)
+                RedstoneMode redstone = energy ? RedstoneMode.IGNORE
+                        : networks.effectiveSettings(pos, side, channel, gating).redstone();
                 if (redstone != RedstoneMode.IGNORE) {
                     if (powered == null) {
                         powered = level.hasNeighborSignal(pos);
@@ -120,7 +121,8 @@ public final class Transport {
         for (Direction side : Sides.ALL) {
             for (int channel = 0; channel < PortKey.CHANNELS; channel++) {
                 if ((due & (1L << PortKey.index(side.get3DDataValue(), channel))) != 0) {
-                    networks.noteSideRun(pos, side, channel, now);
+                    networks.noteSideRun(block.channelType(networks, level, pos, side, channel), pos, side, channel,
+                            now);
                 }
             }
         }
@@ -193,6 +195,10 @@ public final class Transport {
                            long budget, Map<Target, Port> destinations, DistributionMode mode,
                            ResourceFilter sourceFilter, int maxTypes) {
         long now = level.getGameTime();
+        if (TransportType.ENERGY.equals(type)) {
+            return distributeEnergy(level, networks, pos, side, channel, source, sourcePos, groups, budget,
+                    destinations, now);
+        }
         Predicate<String> giveFilter = sourceFilter.isEmpty() ? Port.ALL : sourceFilter::matches;
         if (!source.canGive(giveFilter)) {
             networks.noteTransfer(pos, side, channel, type, now, budget, 0);
@@ -222,6 +228,61 @@ public final class Transport {
         return moved;
     }
 
+    /**
+     * Energy of one source side to the receivers of the network (E183): no priority, no distribution mode. The amount
+     * is split evenly; a receiver that takes less than its share leaves the rest to the others, like in Mekanism's
+     * cables.
+     */
+    private static long distributeEnergy(ServerLevel level, LevelNetworks networks, BlockPos pos, Direction side,
+                                         int channel, Port source, BlockPos sourcePos, List<List<Target>> groups,
+                                         long budget, Map<Target, Port> destinations, long now) {
+        TransportType type = TransportType.ENERGY;
+        if (!source.canGive(Port.ALL)) {
+            networks.noteTransfer(pos, side, channel, type, now, budget, 0);
+            return 0;
+        }
+        List<Target> candidates = EnergyFlow.flatten(groups);
+        int count = candidates.size();
+        Target[] chosen = new Target[count];
+        Port[] ports = new Port[count];
+        long[] needs = new long[count];
+        int used = 0;
+        for (Target target : candidates) {
+            long cap = EnergyFlow.cap(level, networks, pos, side, channel, target, sourcePos, now, budget);
+            if (cap <= 0) {
+                continue;
+            }
+            Port port = EnergyFlow.port(target, destinations);
+            long need = port == null ? 0 : Math.min(cap, port.acceptable(cap));
+            if (need <= 0) {
+                networks.noteMiss(type, pos, side, channel, target, now);
+                continue;
+            }
+            chosen[used] = target;
+            ports[used] = port;
+            needs[used] = need;
+            used++;
+        }
+        long moved = 0;
+        if (used > 0) {
+            long[] shares = io.github.fishgames.vectrum.core.util.EnergySplit.split(budget,
+                    java.util.Arrays.copyOf(needs, used));
+            for (int i = 0; i < used && !RunLimit.expired(); i++) {
+                if (shares[i] <= 0) {
+                    continue;
+                }
+                long got = source.moveTo(ports[i], shares[i]);
+                RunLimit.progress();
+                if (got > 0) {
+                    moved += got;
+                    EnergyFlow.delivered(networks, type, pos, side, channel, chosen[i], now, got);
+                }
+            }
+        }
+        networks.noteTransfer(pos, side, channel, type, now, budget, moved);
+        return moved;
+    }
+
     /** State of one source side during a round; also the mover, pointer and fill level callbacks. */
     private static final class Round implements Router.Mover<Target>, Router.Pointer, ToDoubleFunction<Target> {
         private final ServerLevel level;
@@ -242,6 +303,11 @@ public final class Transport {
         /** Amount each target with its own quantity received in this round. */
         private Map<Target, Long> received;
         private boolean stopped;
+        /** Item types moved to targets of higher priority than the current one (see {@link TypeLog}). */
+        private final TypeLog earlier = new TypeLog();
+        /** Item types moved to the targets of the priority that is being served, and that priority. */
+        private TypeLog groupLog;
+        private int groupPriority;
 
         Round(ServerLevel level, LevelNetworks networks, TransportType type, BlockPos pos, Direction side,
               int channel, Port source, BlockPos sourcePos, ResourceFilter sourceFilter, Predicate<String> giveFilter,
@@ -258,7 +324,7 @@ public final class Transport {
             this.giveFilter = giveFilter;
             this.maxTypes = maxTypes;
             this.now = now;
-            this.hold = Math.max(1, networks.interval(pos, side, channel));
+            this.hold = Math.max(1, networks.interval(type, pos, side, channel));
             this.destinations = destinations;
         }
 
@@ -309,7 +375,22 @@ public final class Transport {
                     return 0;
                 }
             }
-            long moved = source.moveTo(destination, max, filter, maxTypes);
+            // Types moved to higher priority targets of this round count against the limit of the lower ones
+            TypeLog working = null;
+            if (TransportType.ITEM.equals(type) && maxTypes < Integer.MAX_VALUE) {
+                if (groupLog == null || own.priority() != groupPriority) {
+                    if (groupLog != null) {
+                        earlier.addFrom(groupLog, 0);
+                    }
+                    groupLog = new TypeLog();
+                    groupPriority = own.priority();
+                }
+                working = earlier.copy();
+            }
+            long moved = source.moveTo(destination, max, filter, maxTypes, working);
+            if (working != null) {
+                groupLog.addFrom(working, earlier.size());
+            }
             RunLimit.progress();
             if (moved == 0 && RunLimit.expired()) {
                 // cut short, not refused

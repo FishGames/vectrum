@@ -22,12 +22,12 @@ public enum EndpointMode {
         this.name = name;
     }
 
-    /** Next role in the wrench cycle: source, target, off. */
+    /** Next role in the wrench cycle: target (Push), source (Pull), off. */
     public EndpointMode next() {
         return switch (this) {
-            case SOURCE -> TARGET;
-            case TARGET -> OFF;
-            case OFF -> SOURCE;
+            case TARGET -> SOURCE;
+            case SOURCE -> OFF;
+            case OFF -> TARGET;
         };
     }
 

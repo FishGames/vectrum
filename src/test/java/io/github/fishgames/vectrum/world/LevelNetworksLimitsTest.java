@@ -56,9 +56,10 @@ class LevelNetworksLimitsTest {
     void oldSaveDropsDerivedLimitsAndKeepsManualOnes() throws Exception {
         LevelNetworks networks = load(legacySave());
 
-        assertEquals(16, networks.throughput(TransportType.ITEM, UPGRADED));
+        // The old throughput upgrades became leftover upgrade bases: they do nothing
+        assertEquals(8, networks.throughput(TransportType.ITEM, UPGRADED));
         assertEquals(999, networks.throughput(TransportType.ITEM, MANUAL));
-        assertEquals(4, networks.throughput(TransportType.ITEM, PLAIN));
+        assertEquals(8, networks.throughput(TransportType.ITEM, PLAIN));
 
         CompoundTag saved = networks.write(new CompoundTag());
         assertTrue(saved.contains("limitsManual"));
@@ -71,11 +72,11 @@ class LevelNetworksLimitsTest {
     @Test
     void manualLimitEqualToTheDerivedValueSurvivesANewSave() throws Exception {
         LevelNetworks first = load(legacySave());
-        first.setThroughput(TransportType.ITEM, UPGRADED, 16);
+        first.setThroughput(TransportType.ITEM, UPGRADED, 8);
         CompoundTag saved = first.write(new CompoundTag());
 
         LevelNetworks second = load(saved);
-        assertEquals(16, second.throughput(TransportType.ITEM, UPGRADED));
+        assertEquals(8, second.throughput(TransportType.ITEM, UPGRADED));
         assertEquals(2, second.write(new CompoundTag()).getList("limits", 10).getCompound(0)
                 .getLongArray("pos").length);
     }
@@ -83,13 +84,20 @@ class LevelNetworksLimitsTest {
     @Test
     void derivedLimitFollowsTheConfiguredTable() throws Exception {
         LevelNetworks networks = load(legacySave());
-        VectrumConfig custom = ConfigFile.parse(List.of("[amount]", "item = 8", "[upgrades]",
-                "throughput = [1, 2, 3]")).config();
+        VectrumConfig custom = ConfigFile.parse(List.of("[tiers]", "item = [3, 5, 7, 9, 11]")).config();
         VectrumConfig.set(custom);
 
-        assertEquals(24, networks.throughput(TransportType.ITEM, UPGRADED));
-        assertEquals(8, networks.throughput(TransportType.ITEM, PLAIN));
+        assertEquals(3, networks.throughput(TransportType.ITEM, UPGRADED));
+        assertEquals(3, networks.throughput(TransportType.ITEM, PLAIN));
         assertEquals(999, networks.throughput(TransportType.ITEM, MANUAL));
+    }
+
+    @Test
+    void oldUpgradesBecomeLeftoverBases() throws Exception {
+        LevelNetworks networks = load(legacySave());
+
+        assertEquals(2, networks.blockUpgrades(UPGRADED).count(
+                io.github.fishgames.vectrum.core.upgrade.UpgradeType.BASE));
     }
 
     @Test
@@ -98,7 +106,7 @@ class LevelNetworksLimitsTest {
 
         networks.clearThroughput(TransportType.ITEM, MANUAL);
 
-        assertEquals(4, networks.throughput(TransportType.ITEM, MANUAL));
+        assertEquals(8, networks.throughput(TransportType.ITEM, MANUAL));
         assertFalse(networks.write(new CompoundTag()).getList("limits", 10).toString().contains("999"));
     }
 }

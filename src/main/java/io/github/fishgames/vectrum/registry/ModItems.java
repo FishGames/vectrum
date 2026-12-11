@@ -7,6 +7,7 @@ import io.github.fishgames.vectrum.item.WrenchItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 
 import java.util.ArrayList;
@@ -43,24 +44,85 @@ public final class ModItems {
     public static final Registered<Item> UPGRADE_BASE = plainItem("upgrade_base", () -> new Item(new Item.Properties()));
 
     private static final Map<UpgradeType, Registered<Item>> UPGRADES = new EnumMap<>(UpgradeType.class);
+    /** The performance upgrades by tier minus one: iron, gold, diamond, netherite. */
+    private static final List<Registered<Item>> TIERS = new ArrayList<>();
+    /** Upgrades of the time before the performance tiers; they only turn back into an upgrade base. */
+    public static final List<Registered<Item>> RETIRED = new ArrayList<>();
+    /** Names of the retired upgrades: throughput, speed, types. */
+    public static final String[] RETIRED_NAMES = {"throughput", "speed", "types"};
 
     static {
         for (UpgradeType type : UpgradeType.VALUES) {
-            UPGRADES.put(type, plainItem(type.id() + "_upgrade", () -> new UpgradeItem(type, new Item.Properties())));
+            if (type == UpgradeType.TIER || type == UpgradeType.BASE) {
+                continue;
+            }
+            UPGRADES.put(type, plainItem(type.id() + "_upgrade", () -> new UpgradeItem(type, 0,
+                    new Item.Properties())));
+        }
+        for (int tier = 1; tier <= UpgradeType.TIERS; tier++) {
+            int number = tier;
+            TIERS.add(plainItem(UpgradeType.TIER_NAMES[tier - 1] + "_upgrade",
+                    () -> new UpgradeItem(UpgradeType.TIER, number, new Item.Properties())));
+        }
+        for (String name : RETIRED_NAMES) {
+            RETIRED.add(plainItem(name + "_upgrade", () -> new Item(new Item.Properties())));
         }
     }
 
     private ModItems() {
     }
 
-    /** Registry id of an upgrade item. */
+    /** Registry id of an upgrade item (for the performance upgrade the iron one, see {@link #tierId}). */
     public static net.minecraft.resources.ResourceLocation upgradeId(UpgradeType type) {
-        return io.github.fishgames.vectrum.Vectrum.id(type.id() + "_upgrade");
+        return switch (type) {
+            case TIER -> tierId(1);
+            case BASE -> UPGRADE_BASE.id();
+            default -> io.github.fishgames.vectrum.Vectrum.id(type.id() + "_upgrade");
+        };
     }
 
-    /** Upgrade item of a type. */
+    /** Registry id of the performance upgrade of a tier (1 to 4). */
+    public static net.minecraft.resources.ResourceLocation tierId(int tier) {
+        return io.github.fishgames.vectrum.Vectrum.id(UpgradeType.TIER_NAMES[tier - 1] + "_upgrade");
+    }
+
+    /** Upgrade item of a type; for the performance upgrade the iron one, for the leftover base the upgrade base. */
     public static Item upgrade(UpgradeType type) {
-        return UPGRADES.get(type).get();
+        return switch (type) {
+            case TIER -> tierItem(1);
+            case BASE -> UPGRADE_BASE.get();
+            default -> UPGRADES.get(type).get();
+        };
+    }
+
+    /** Performance upgrade of a tier (1 to 4). */
+    public static Item tierItem(int tier) {
+        return TIERS.get(Math.max(1, Math.min(tier, UpgradeType.TIERS)) - 1).get();
+    }
+
+    /** Tier of a performance upgrade stack, or 0 when the stack is none. */
+    public static int tierOf(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return 0;
+        }
+        for (int i = 0; i < TIERS.size(); i++) {
+            if (stack.is(TIERS.get(i).get())) {
+                return i + 1;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Stack that holds what a side keeps of one upgrade type: for the performance upgrade the item of the tier
+     * {@code count} (one), for the leftover bases that many upgrade bases, otherwise that many upgrades.
+     */
+    public static ItemStack stack(UpgradeType type, int count) {
+        return switch (type) {
+            case TIER -> new ItemStack(tierItem(count));
+            case BASE -> new ItemStack(UPGRADE_BASE.get(), count);
+            default -> new ItemStack(UPGRADES.get(type).get(), count);
+        };
     }
 
     /** Registers an item without a block. */

@@ -1,34 +1,40 @@
 package io.github.fishgames.vectrum.core.config;
 
 import io.github.fishgames.vectrum.core.transport.TransportType;
+import io.github.fishgames.vectrum.core.upgrade.UpgradeType;
 
 /**
  * Immutable settings read from {@code config/vectrum.toml}.
  *
- * <p>The upgrade tables are indexed by the number of installed upgrades; a table with {@code n + 1} entries allows
- * at most {@code n} upgrades of that kind.
+ * <p>The performance tables are indexed by the performance tier of a port side: 0 none, 1 iron, 2 gold, 3 diamond,
+ * 4 netherite (E181). A shorter list repeats its last entry for the higher tiers.
  */
 public final class VectrumConfig {
-    /** Hard limit for the number of installed upgrades of one kind. */
-    public static final int MAX_UPGRADE_COUNT = 63;
+    /** Number of tiers including none. */
+    public static final int TIER_COUNT = UpgradeType.TIERS + 1;
+
+    /** Transport layers that have an amount table, in the order of {@link #amountTables}. */
+    static final String[] AMOUNT_LAYERS = {
+            TransportType.ITEM.id(), TransportType.FLUID.id(), TransportType.ENERGY.id(), TransportType.GAS.id(),
+            TransportType.SOURCE.id(), TransportType.HEAT.id()};
 
     public static final VectrumConfig DEFAULTS = new VectrumConfig(
-            4, 1000, 2000, 500, 500, 10_000,
-            new long[]{1, 2, 4, 8, 16, 48, 144, 432, 2500},
-            new int[]{40, 25, 16, 10, 6, 4, 3, 2, 1},
-            new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9},
+            new long[][]{
+                    {8, 16, 64, 256, 10_000},
+                    {2_000, 4_000, 16_000, 64_000, 10_000_000},
+                    {1_000, 5_000, 100_000, 50_000_000, Integer.MAX_VALUE},
+                    {2_000, 4_000, 16_000, 64_000, 10_000_000},
+                    {1_000, 2_000, 8_000, 32_000, 1_000_000},
+                    {10_000, 20_000, 80_000, 320_000, 10_000_000}},
+            new int[]{40, 20, 10, 5, 1},
+            new int[]{1, 1, 1, 2, 8},
             10, 20,
-            40, new int[]{20, 40, 80, 100}, 10_000, 2_000, 100);
+            40, new int[]{10, 20, 40, 50}, 10_000, 2_000, 100);
 
     private static volatile VectrumConfig current = DEFAULTS;
 
-    private final long itemAmount;
-    private final long fluidAmount;
-    private final long energyAmount;
-    private final long gasAmount;
-    private final long sourceAmount;
-    private final long heatAmount;
-    private final long[] throughput;
+    /** Amount per transfer by layer (see {@link #AMOUNT_LAYERS}) and tier; energy is an amount per tick. */
+    private final long[][] amounts;
     private final int[] speed;
     private final int[] itemTypes;
     private final int wirelessInterval;
@@ -39,18 +45,14 @@ public final class VectrumConfig {
     private final long runBudgetMicros;
     private final int refreshInterval;
 
-    public VectrumConfig(long itemAmount, long fluidAmount, long energyAmount, long gasAmount,
-                         long sourceAmount, long heatAmount, long[] throughput, int[] speed, int[] itemTypes,
+    public VectrumConfig(long[][] amounts, int[] speed, int[] itemTypes,
                          int wirelessInterval, int redstoneInterval,
                          int idleIntervalMax, int[] targetPause, long timeBudgetMicros, long runBudgetMicros,
                          int refreshInterval) {
-        this.itemAmount = itemAmount;
-        this.fluidAmount = fluidAmount;
-        this.energyAmount = energyAmount;
-        this.gasAmount = gasAmount;
-        this.sourceAmount = sourceAmount;
-        this.heatAmount = heatAmount;
-        this.throughput = throughput.clone();
+        this.amounts = new long[amounts.length][];
+        for (int i = 0; i < amounts.length; i++) {
+            this.amounts[i] = amounts[i].clone();
+        }
         this.speed = speed.clone();
         this.itemTypes = itemTypes.clone();
         this.wirelessInterval = wirelessInterval;
@@ -73,53 +75,37 @@ public final class VectrumConfig {
 
     // Amounts
 
-    /** Amount per transfer and source side without upgrades; unknown layers use the item amount. */
+    /** Amount per transfer and source side without an upgrade; unknown layers use the item amount. */
     public long baseAmount(String layerId) {
-        if (TransportType.FLUID.id().equals(layerId)) {
-            return fluidAmount;
+        return amount(layerId, 0);
+    }
+
+    /**
+     * Amount per transfer of a source side with the performance tier {@code tier} (energy: per tick); unknown layers
+     * use the item amount.
+     */
+    public long amount(String layerId, int tier) {
+        int index = 0;
+        for (int i = 0; i < AMOUNT_LAYERS.length; i++) {
+            if (AMOUNT_LAYERS[i].equals(layerId)) {
+                index = i;
+                break;
+            }
         }
-        if (TransportType.ENERGY.id().equals(layerId)) {
-            return energyAmount;
-        }
-        if (TransportType.GAS.id().equals(layerId)) {
-            return gasAmount;
-        }
-        if (TransportType.SOURCE.id().equals(layerId)) {
-            return sourceAmount;
-        }
-        if (TransportType.HEAT.id().equals(layerId)) {
-            return heatAmount;
-        }
-        return itemAmount;
+        long[] table = amounts[index];
+        return table[Math.min(Math.max(tier, 0), table.length - 1)];
     }
 
-    // Upgrade tables
+    // Tier tables
 
-    /** Amount factor with {@code count} throughput upgrades. */
-    public long throughputFactor(int count) {
-        return throughput[Math.min(Math.max(count, 0), throughput.length - 1)];
+    /** Ticks between two transfers at a tier (energy always moves every tick). */
+    public int transferInterval(int tier) {
+        return speed[Math.min(Math.max(tier, 0), speed.length - 1)];
     }
 
-    /** Ticks between two transfers with {@code count} speed upgrades. */
-    public int transferInterval(int count) {
-        return speed[Math.min(Math.max(count, 0), speed.length - 1)];
-    }
-
-    /** Item types per transfer and target with {@code count} type upgrades. */
-    public int itemTypesPerTransfer(int count) {
-        return itemTypes[Math.min(Math.max(count, 0), itemTypes.length - 1)];
-    }
-
-    public int maxThroughputUpgrades() {
-        return throughput.length - 1;
-    }
-
-    public int maxSpeedUpgrades() {
-        return speed.length - 1;
-    }
-
-    public int maxTypeUpgrades() {
-        return itemTypes.length - 1;
+    /** Item types per transfer and target at a tier. */
+    public int itemTypesPerTransfer(int tier) {
+        return itemTypes[Math.min(Math.max(tier, 0), itemTypes.length - 1)];
     }
 
     // Intervals
@@ -159,8 +145,13 @@ public final class VectrumConfig {
         return refreshInterval;
     }
 
-    long[] throughputTable() {
-        return throughput.clone();
+    long[] amountTable(String layerId) {
+        for (int i = 0; i < AMOUNT_LAYERS.length; i++) {
+            if (AMOUNT_LAYERS[i].equals(layerId)) {
+                return amounts[i].clone();
+            }
+        }
+        return amounts[0].clone();
     }
 
     int[] speedTable() {
@@ -173,29 +164,5 @@ public final class VectrumConfig {
 
     int[] targetPauseTable() {
         return targetPause.clone();
-    }
-
-    long itemAmount() {
-        return itemAmount;
-    }
-
-    long fluidAmount() {
-        return fluidAmount;
-    }
-
-    long energyAmount() {
-        return energyAmount;
-    }
-
-    long gasAmount() {
-        return gasAmount;
-    }
-
-    long sourceAmount() {
-        return sourceAmount;
-    }
-
-    long heatAmount() {
-        return heatAmount;
     }
 }

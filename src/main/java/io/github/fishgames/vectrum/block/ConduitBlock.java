@@ -1,6 +1,9 @@
 package io.github.fishgames.vectrum.block;
 
+import io.github.fishgames.vectrum.Vectrum;
 import io.github.fishgames.vectrum.core.config.VectrumConfig;
+import io.github.fishgames.vectrum.core.routing.ChannelRole;
+import io.github.fishgames.vectrum.core.routing.EnergyTraits;
 import io.github.fishgames.vectrum.core.network.NodeKind;
 import io.github.fishgames.vectrum.gui.EndpointMenu;
 import io.github.fishgames.vectrum.gui.PipeMenu;
@@ -9,6 +12,7 @@ import io.github.fishgames.vectrum.core.routing.PortSettings;
 import io.github.fishgames.vectrum.core.upgrade.UpgradeEffects;
 import io.github.fishgames.vectrum.core.upgrade.UpgradeType;
 import io.github.fishgames.vectrum.registry.ModItems;
+import io.github.fishgames.vectrum.block.entity.RelayEntity;
 import io.github.fishgames.vectrum.logistics.Signals;
 import io.github.fishgames.vectrum.logistics.Transport;
 import io.github.fishgames.vectrum.logistics.WorkBudget;
@@ -116,6 +120,17 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
     /** Redstone signal block. */
     public boolean isSignalBlock() {
         return signal;
+    }
+
+    /**
+     * Whether the upgrade can be installed in this block: the performance and channel upgrades in every quantity
+     * cable, the smart upgrade in every one but the energy cable (E183).
+     */
+    public boolean takesUpgrade(UpgradeType type) {
+        if (!acceptsUpgrades() || !type.fits(upgradeKind())) {
+            return false;
+        }
+        return type != UpgradeType.SMART || !directionless();
     }
 
     /** Whether the block accepts upgrades (quantity ports only). */
@@ -230,19 +245,12 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
         return maskOf(state, Connection.SOURCE) != 0;
     }
 
-    /**
-     * Whether the block moves goods from some of its sides: a source (pull) side, or any port side when it carries
-     * energy (a push side also takes energy out of its storage, see {@link #directionless()}).
-     */
+    /** Whether the block moves goods from some of its sides: it has a source (pull) side. */
     public boolean hasTransportSide(BlockState state) {
-        return hasSource(state) || (types.contains(TransportType.ENERGY) && hasPort(state));
+        return hasSource(state);
     }
 
-    /**
-     * Whether the block is the energy cable: besides off, a side is either push (the default, shown "Push & Pull":
-     * energy flows both ways, the storage decides) or pull (only takes energy out of the storage). On any cable a push
-     * side moves energy both ways.
-     */
+    /** Whether the block is the energy cable, which carries nothing but energy. */
     public boolean directionless() {
         return types.size() == 1 && TransportType.ENERGY.equals(types.get(0));
     }
@@ -256,7 +264,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
     }
 
     /** Ticks until the next tick: redstone has its own interval, otherwise the shortest interval of a port side. */
-    private int tickInterval(LevelNetworks networks, BlockPos pos, BlockState state) {
+    private int tickInterval(Level level, LevelNetworks networks, BlockPos pos, BlockState state) {
         if (signal) {
             return VectrumConfig.get().redstoneInterval();
         }
@@ -269,7 +277,8 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
             int channels = UpgradeEffects.channels(networks.upgrades(pos, side));
             for (int channel = 0; channel < channels; channel++) {
                 if (networks.settings(pos, side, channel).enabled(channel)) {
-                    shortest = Math.min(shortest, networks.interval(pos, side, channel));
+                    shortest = Math.min(shortest, networks.interval(channelType(networks, level, pos, side, channel),
+                            pos, side, channel));
                 }
             }
         }
@@ -277,8 +286,8 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
     }
 
     /** Ticks until the first tick of a block that starts ticking: the interval plus the offset of its position. */
-    private int startDelay(LevelNetworks networks, BlockPos pos, BlockState state) {
-        int interval = tickInterval(networks, pos, state);
+    private int startDelay(Level level, LevelNetworks networks, BlockPos pos, BlockState state) {
+        int interval = tickInterval(level, networks, pos, state);
         return interval + WorkBudget.phase(pos, interval);
     }
 
@@ -361,7 +370,34 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
         return defaultMode(level, neighbour, types.get(0));
     }
 
-    /** Default role of a channel that carries {@code type}: push (for energy: push and pull). */
+    /**
+     * Default role of a channel of the side {@code side} that carries {@code type}: for energy the start role the
+     * neighbour's storage suggests (E180), otherwise as {@link #defaultMode(Level, BlockPos, TransportType)}.
+     */
+    @Override
+    public EndpointMode defaultMode(Level level, BlockPos pos, Direction side, TransportType type) {
+        if (!signal && TransportType.ENERGY.equals(type)) {
+            EnergyTraits traits = energyTraits(level, pos, side);
+            return traits == null ? EndpointMode.DEFAULT : modeOf(traits.startRole());
+        }
+        return defaultMode(level, pos.relative(side), type);
+    }
+
+    private static EndpointMode modeOf(ChannelRole role) {
+        return role == ChannelRole.PULL ? EndpointMode.SOURCE : EndpointMode.TARGET;
+    }
+
+    /** What the energy storage next to the side reports about itself, or {@code null} when there is none. */
+    protected EnergyTraits energyTraits(Level level, BlockPos pos, Direction side) {
+        BlockPos neighbour = pos.relative(side);
+        if (!level.hasChunkAt(neighbour)) {
+            return null;
+        }
+        Port port = Ports.find(TransportType.ENERGY, level, neighbour, side.getOpposite());
+        return port == null ? null : port.energyTraits();
+    }
+
+    /** Default role of a channel that carries {@code type}: push. */
     public EndpointMode defaultMode(Level level, BlockPos neighbour, TransportType type) {
         if (signal) {
             BlockState state = level.getBlockState(neighbour);
@@ -376,11 +412,33 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
     /** Chosen role of the side, or the default role. */
     public EndpointMode effectiveMode(LevelNetworks networks, Level level, BlockPos pos, Direction side) {
         BlockPos neighbour = pos.relative(side);
+        if (!signal && types.contains(TransportType.ENERGY)) {
+            fixStartRoles(networks, level, pos, side);
+        }
         if (!hasTypeChoice()) {
             return networks.sideMode(pos, side, defaultMode(level, neighbour));
         }
         return networks.sideModeBy(pos, side,
                 channel -> defaultMode(level, neighbour, channelType(networks, level, pos, side, channel)));
+    }
+
+    /**
+     * Fixes the role of the energy channels of a side that have none yet: the first time the cable meets the storage it
+     * takes the start role the storage suggests (E180) and keeps it, whatever the neighbour reports later.
+     */
+    private void fixStartRoles(LevelNetworks networks, Level level, BlockPos pos, Direction side) {
+        int channels = UpgradeEffects.channels(networks.upgrades(pos, side));
+        for (int channel = 0; channel < channels; channel++) {
+            PortSettings stored = networks.settings(pos, side, channel);
+            if (stored.role() != ChannelRole.DEFAULT || !stored.enabled(channel)
+                    || !TransportType.ENERGY.equals(channelType(networks, level, pos, side, channel))) {
+                continue;
+            }
+            EnergyTraits traits = energyTraits(level, pos, side);
+            if (traits != null) {
+                networks.setSettings(pos, side, channel, stored.withRole(traits.startRole()));
+            }
+        }
     }
 
     // State computation
@@ -416,8 +474,37 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
                 if (mode != EndpointMode.OFF && portNear(networks, level, pos, side, neighbourPos)) {
                     connection = mode == EndpointMode.SOURCE ? Connection.SOURCE : Connection.TARGET;
                 }
+            } else if (networks == null && !signal && !portless()
+                    && findPort(level, neighbourPos, side.getOpposite()) != null) {
+                // Client prediction of a new block: no settings are stored yet, so the side has the default role
+                // (push). The server sends the same state, so the block is not rebuilt a second time.
+                connection = Connection.TARGET;
             }
             state = state.setValue(SIDES.get(i), connection);
+        }
+        return state;
+    }
+
+    /**
+     * Client prediction of the link towards a neighbour. A block the player places sets the shape of the neighbouring
+     * cables on the client at once, so the arm towards it shows without waiting for the server (a state sent by the
+     * server does not trigger this method). The server computes the real state in {@link #refresh}; both agree except
+     * for a manually severed link, which the server corrects.
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public BlockState updateShape(BlockState state, Direction direction, BlockState neighbourState,
+                                  net.minecraft.world.level.LevelAccessor level, BlockPos pos, BlockPos neighbourPos) {
+        if (level.isClientSide()) {
+            EnumProperty<Connection> property = SIDES.get(direction.get3DDataValue());
+            Connection current = state.getValue(property);
+            boolean linked = NetworkBlock.connectsAny(neighbourState, types);
+            if (linked && current != Connection.LINK) {
+                return state.setValue(property, Connection.LINK);
+            }
+            if (!linked && current == Connection.LINK) {
+                return state.setValue(property, Connection.NONE);
+            }
         }
         return state;
     }
@@ -443,8 +530,11 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
         if (state.getBlock() != this) {
             return;
         }
-        BlockState updated = computeState(level, pos, state);
         LevelNetworks networks = level instanceof ServerLevel server ? LevelNetworks.get(server) : null;
+        if (networks != null && directionless()) {
+            dropSmartUpgrades(level, pos, networks);
+        }
+        BlockState updated = computeState(level, pos, state);
         if (networks != null && external) {
             networks.wakeIdle(pos);
             networks.noteRefreshed(pos, level.getGameTime());
@@ -460,11 +550,38 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
             if (external && !signal && types.size() > 1) {
                 networks.notePorts(pos, portSignature(level, pos, state));
             }
+            syncRelay(server, pos, state);
             if (external && needsTick(state)) {
                 // Tick
-                server.scheduleTick(pos, this, startDelay(networks, pos, state));
+                server.scheduleTick(pos, this, startDelay(level, networks, pos, state));
             }
         }
+    }
+
+    /**
+     * The energy cable takes no smart upgrade (E183): one that a world still holds from before is dropped as an item
+     * the next time the block looks around.
+     */
+    private void dropSmartUpgrades(Level level, BlockPos pos, LevelNetworks networks) {
+        for (Direction side : Sides.ALL) {
+            io.github.fishgames.vectrum.core.upgrade.Upgrades installed = networks.upgrades(pos, side);
+            if (installed.has(UpgradeType.SMART)) {
+                networks.setUpgrades(pos, side, installed.with(UpgradeType.SMART, 0));
+                Block.popResource(level, pos, ModItems.stack(UpgradeType.SMART, 1));
+            }
+        }
+    }
+
+    /**
+     * Whether the side takes no part in pulling because the neighbour pushes into the cable itself (a relay storage,
+     * see {@link RelayEntity}). Cables without relay support never are.
+     */
+    public boolean passive(Level level, BlockPos pos, Direction side) {
+        return false;
+    }
+
+    /** Creates, updates or removes the relay storage of the block (E180); only blocks that support one do something. */
+    protected void syncRelay(ServerLevel level, BlockPos pos, BlockState state) {
     }
 
     /** One bit per type and port side that has a storage of that type. */
@@ -516,7 +633,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
                 Signals.update(server, LevelNetworks.get(server), pos);
             }
             if (needsTick(state)) {
-                server.scheduleTick(pos, this, startDelay(LevelNetworks.get(server), pos, state));
+                server.scheduleTick(pos, this, startDelay(level, LevelNetworks.get(server), pos, state));
             } else if (!oldState.is(this)) {
                 // Initial check
                 server.scheduleTick(pos, this, 1);
@@ -553,7 +670,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
             for (UpgradeType upgrade : UpgradeType.VALUES) {
                 int count = installed[upgrade.ordinal()];
                 if (count > 0) {
-                    Block.popResource(level, pos, new ItemStack(ModItems.upgrade(upgrade), count));
+                    Block.popResource(level, pos, ModItems.stack(upgrade, count));
                 }
             }
         }
@@ -608,7 +725,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
             return;
         }
         if (signal) {
-            level.scheduleTick(pos, this, tickInterval(networks, pos, current));
+            level.scheduleTick(pos, this, tickInterval(level, networks, pos, current));
             return;
         }
         long moved = Transport.run(level, networks, pos, current, this);
@@ -618,7 +735,8 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
         }
         long now = level.getGameTime();
         int retry = networks.takeRetry(pos, now);
-        int delay = networks.nextDelay(pos, moved > 0 || retry > 0, tickInterval(networks, pos, current), now);
+        int delay = networks.nextDelay(pos, moved > 0 || retry > 0, tickInterval(level, networks, pos, current), now,
+                directionless());
         level.scheduleTick(pos, this, retry > 0 ? Math.min(delay, retry) : delay);
     }
 
@@ -634,6 +752,30 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
     public Direction pickSide(Level level, BlockPos pos, BlockState state, Vec3 hit, Direction clickedFace) {
         Direction best = guiSide(level, pos, state, hit);
         return best != null ? best : clickedFace;
+    }
+
+    /**
+     * Side a wrench click means.
+     * <ul>
+     *   <li>The click hit an arm (a link or a port): the side of that arm, wherever on the arm it landed.</li>
+     *   <li>The click hit the core on the face of a severed side: that side, so that it can be reconnected.</li>
+     *   <li>Otherwise as {@link #pickSide}.</li>
+     * </ul>
+     */
+    public Direction wrenchSide(Level level, BlockPos pos, BlockState state, Vec3 hit, Direction clickedFace) {
+        int arm = io.github.fishgames.vectrum.core.util.ArmPicker.armSide(hit.x - pos.getX() - 0.5,
+                hit.y - pos.getY() - 0.5, hit.z - pos.getZ() - 0.5, clickedFace.getAxis().ordinal(),
+                clickedFace.getAxisDirection().getStep());
+        if (arm >= 0) {
+            Direction side = Direction.from3DDataValue(arm);
+            if (connection(state, side) != Connection.NONE) {
+                return side;
+            }
+        }
+        if (level instanceof ServerLevel server && LevelNetworks.get(server).isSevered(pos, clickedFace)) {
+            return clickedFace;
+        }
+        return pickSide(level, pos, state, hit, clickedFace);
     }
 
     /** Non-link side with an inventory closest to the hit point, or {@code null} when there is none. */
@@ -674,23 +816,13 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
                 ? LevelNetworks.get(server) : null, level, pos, side, neighbour);
     }
 
-    /** Role after {@code current} in the wrench cycle; the energy cable runs push and pull, pull only, off. */
+    /** Role after {@code current} in the wrench cycle: push, pull, off, push. */
     public EndpointMode nextRole(EndpointMode current) {
-        if (directionless()) {
-            return switch (current) {
-                case TARGET -> EndpointMode.SOURCE;
-                case SOURCE -> EndpointMode.OFF;
-                case OFF -> EndpointMode.TARGET;
-            };
-        }
         return current.next();
     }
 
-    /** Translation key of the role; signal blocks use the {@code _signal} variant, the energy cable's push "both". */
+    /** Translation key of the role; signal blocks use the {@code _signal} variant. */
     public String roleKey(EndpointMode mode) {
-        if (directionless() && mode == EndpointMode.TARGET) {
-            return "mode.vectrum.both";
-        }
         return signal && mode != EndpointMode.OFF ? mode.translationKey() + "_signal" : mode.translationKey();
     }
 
@@ -698,10 +830,6 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
     public void setRole(ServerLevel level, BlockPos pos, Direction side, EndpointMode mode) {
         LevelNetworks.get(level).setMode(pos, side, mode);
         refresh(level, pos);
-    }
-
-    /** Wrench click while sneaking; no action by default. */
-    public void onWrenchSneak(Level level, BlockPos pos, Player player) {
     }
 
     /**
@@ -759,7 +887,17 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
     }
 
     /**
-     * Empty-hand click on the main hand: opens the endpoint screen.
+     * Whether a click with {@code held} in the main hand opens the screen. An empty hand and any item of other mods or
+     * of the game do; the items of Vectrum itself (cables, wrench, upgrades, diagnostic tool) act on the block with
+     * their own click, so they leave it to them.
+     */
+    public static boolean opensScreenWith(net.minecraft.world.item.ItemStack held) {
+        return held.isEmpty() || !Vectrum.MOD_ID.equals(
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(held.getItem()).getNamespace());
+    }
+
+    /**
+     * Click on the main hand: opens the endpoint screen (see {@link #opensScreenWith}).
      * <ul>
      *   <li>Blocks without screen and clicks with an item: no action, the item handles the click.</li>
      *   <li>Cables: the side is the inventory side closest to the hit point; without one a message is sent.</li>
@@ -777,7 +915,7 @@ public abstract class ConduitBlock extends Block implements NetworkBlock, Channe
                                  BlockHitResult hit) {
     //?}
         if (EndpointMenu.kindOf(state) == null || hand != InteractionHand.MAIN_HAND
-                || !player.getItemInHand(hand).isEmpty()) {
+                || !opensScreenWith(player.getItemInHand(hand))) {
             return InteractionResult.PASS;
         }
         if (level instanceof ServerLevel server && player instanceof ServerPlayer serverPlayer) {

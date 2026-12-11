@@ -104,4 +104,53 @@ class ResourceFilterTest {
         assertTrue(filter.isBlacklisted("a:a"));
         assertEquals(2, filter.ids().size());
     }
+    @Test
+    void aVariantEntryOnlyLetsThatVariantPass() {
+        ResourceFilter filter = ResourceFilter.NONE.with("minecraft:potion@minecraft:healing");
+
+        assertTrue(filter.matches("minecraft:potion@minecraft:healing"));
+        assertFalse(filter.matches("minecraft:potion@minecraft:swiftness"));
+        assertFalse(filter.matches("minecraft:potion"));
+        assertFalse(filter.matches("minecraft:splash_potion@minecraft:healing"));
+    }
+
+    @Test
+    void aPlainEntryCoversEveryVariant() {
+        ResourceFilter whitelist = ResourceFilter.NONE.with("minecraft:potion");
+        ResourceFilter blacklist = ResourceFilter.NONE.withBlacklist(true).with("minecraft:potion");
+
+        assertTrue(whitelist.matches("minecraft:potion@minecraft:healing"));
+        assertTrue(whitelist.matches("minecraft:potion"));
+        assertFalse(blacklist.matches("minecraft:potion@minecraft:healing"));
+        assertFalse(blacklist.matches("minecraft:potion"));
+        assertTrue(blacklist.matches("minecraft:stone"));
+    }
+
+    @Test
+    void aBlacklistedVariantOnlyBlocksThatVariant() {
+        ResourceFilter filter = ResourceFilter.NONE.withBlacklist(true).with("minecraft:potion@minecraft:healing");
+
+        assertFalse(filter.matches("minecraft:potion@minecraft:healing"));
+        assertTrue(filter.matches("minecraft:potion@minecraft:swiftness"));
+        assertTrue(filter.matches("minecraft:potion"));
+    }
+
+    @Test
+    void aBlacklistedEntryWinsOverAWhitelistedOneOfTheSameItem() {
+        ResourceFilter filter = ResourceFilter.NONE.with("minecraft:potion")
+                .with("minecraft:potion@minecraft:healing", true);
+
+        assertFalse(filter.matches("minecraft:potion@minecraft:healing"));
+        assertTrue(filter.matches("minecraft:potion@minecraft:swiftness"));
+    }
+
+    @Test
+    void plainIdAndOverlap() {
+        assertEquals("minecraft:potion", ResourceFilter.plainId("minecraft:potion@minecraft:healing"));
+        assertEquals("minecraft:stone", ResourceFilter.plainId("minecraft:stone"));
+        assertTrue(ResourceFilter.overlap("minecraft:potion", "minecraft:potion@a:b"));
+        assertTrue(ResourceFilter.overlap("minecraft:potion@a:b", "minecraft:potion"));
+        assertFalse(ResourceFilter.overlap("minecraft:potion@a:b", "minecraft:potion@a:c"));
+        assertFalse(ResourceFilter.overlap("minecraft:potion", "minecraft:stone"));
+    }
 }

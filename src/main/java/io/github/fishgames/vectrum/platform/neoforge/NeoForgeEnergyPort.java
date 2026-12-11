@@ -10,6 +10,9 @@ import java.util.function.Predicate;
 
 /** {@link Port} for energy on the Forge energy capability. Unit: FE; the filter is ignored. */
 final class NeoForgeEnergyPort implements Port {
+    /** Amount in FE offered to a storage to find out whether it can give anything. */
+    private static final int PROBE = 100;
+
     private final IEnergyStorage storage;
 
     NeoForgeEnergyPort(IEnergyStorage storage) {
@@ -25,8 +28,8 @@ final class NeoForgeEnergyPort implements Port {
             return 0;
         }
         int limit = SaturatedMath.clampToNonNegativeInt(max);
-        if (storage.canReceive() && other.storage.canExtract()
-                && storage.getEnergyStored() > 0 && other.storage.getEnergyStored() > 0) {
+        if (storage.getEnergyStored() > 0 && other.storage.getEnergyStored() > 0
+                && takesAndGives(storage) && takesAndGives(other.storage)) {
             // two-way storages (batteries): move towards equal fill levels instead of back and forth
             limit = SaturatedMath.clampToNonNegativeInt(EnergyBalance.limit(storage.getEnergyStored(),
                     storage.getMaxEnergyStored(), other.storage.getEnergyStored(), other.storage.getMaxEnergyStored(),
@@ -61,9 +64,42 @@ final class NeoForgeEnergyPort implements Port {
         return received;
     }
 
+    /**
+     * Whether a storage really gives and takes on this face. The flags alone are not enough: Mekanism's wrapper
+     * reports both for every face and the side configuration only shows when energy is offered, so a one-way face
+     * would otherwise be balanced like a battery and the transfer would stop at equal fill levels.
+     */
+    private static boolean takesAndGives(IEnergyStorage storage) {
+        return storage.canReceive() && storage.canExtract()
+                && storage.receiveEnergy(PROBE, true) > 0 && storage.extractEnergy(PROBE, true) > 0;
+    }
+
     @Override
     public boolean canGive(Predicate<String> filter) {
-        return storage.canExtract() && storage.extractEnergy(1, true) > 0;
+        if (!storage.canExtract()) {
+            return false;
+        }
+        // Not 1 FE: storages that count in their own unit (Mekanism: 1 FE = 2.5 J) round such a small probe down to
+        // nothing and would look empty. A larger probe returns what the storage can really give, at most that amount.
+        return storage.extractEnergy(PROBE, true) > 0 || storage.extractEnergy(Integer.MAX_VALUE, true) > 0;
+    }
+
+    @Override
+    public long acceptable(long max) {
+        return max <= 0 ? 0 : storage.canReceive()
+                ? storage.receiveEnergy(SaturatedMath.clampToNonNegativeInt(max), true) : 0;
+    }
+
+    @Override
+    public long insert(long amount) {
+        return amount <= 0 || !storage.canReceive() ? 0
+                : storage.receiveEnergy(SaturatedMath.clampToNonNegativeInt(amount), false);
+    }
+
+    @Override
+    public io.github.fishgames.vectrum.core.routing.EnergyTraits energyTraits() {
+        return new io.github.fishgames.vectrum.core.routing.EnergyTraits(storage.canExtract(), storage.canReceive(),
+                storage.getMaxEnergyStored());
     }
 
     @Override

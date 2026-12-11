@@ -40,6 +40,36 @@ final class FabricEnergyPort implements Port {
     }
 
     @Override
+    public long acceptable(long max) {
+        if (max <= 0 || !storage.supportsInsertion()) {
+            return 0;
+        }
+        try (net.fabricmc.fabric.api.transfer.v1.transaction.Transaction transaction =
+                     net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            return storage.insert(max, transaction);
+        }
+    }
+
+    @Override
+    public long insert(long amount) {
+        if (amount <= 0 || !storage.supportsInsertion()) {
+            return 0;
+        }
+        try (net.fabricmc.fabric.api.transfer.v1.transaction.Transaction transaction =
+                     net.fabricmc.fabric.api.transfer.v1.transaction.Transaction.openOuter()) {
+            long taken = storage.insert(amount, transaction);
+            transaction.commit();
+            return taken;
+        }
+    }
+
+    @Override
+    public io.github.fishgames.vectrum.core.routing.EnergyTraits energyTraits() {
+        return new io.github.fishgames.vectrum.core.routing.EnergyTraits(storage.supportsExtraction(),
+                storage.supportsInsertion(), storage.getCapacity());
+    }
+
+    @Override
     public double fillLevel() {
         long capacity = storage.getCapacity();
         return capacity <= 0 ? 1 : (double) storage.getAmount() / capacity;

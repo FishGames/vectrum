@@ -43,7 +43,7 @@ The One Probe (tooltips; The One Probe on Forge only), Mekanism (gases and heat)
    the cable puts goods into the inventory.
 3. Right click the cable side at the *source* chest with the **wrench** until it says **pull** (the cable takes items out of the chest, the side shows a plate).
    Items now flow from every pull of the network into every push.
-4. Right click a cable with an **empty hand** to open the port screen for that side (see below).
+4. Right click a cable with an **empty hand** (or any item that is not from Vectrum) to open the port screen for that side (see below).
 
 Fluid pipes work the same way. The energy cable has no roles: every side that touches an energy storage both gives
 and takes energy, like Mekanism's cables, so connecting it to a source and a consumer is enough. The wrench only
@@ -91,7 +91,7 @@ All recipes are also shown in JEI and EMI.
 
 ## The port screen
 
-Right click a cable side, a coder or a wireless transporter with an empty hand. The screen shows the settings of the side you
+Right click a cable side, a coder or a wireless transporter with an empty hand or any item except Vectrum's own (cables, wrench, upgrades, diagnostic tool). The screen shows the settings of the side you
 clicked.
 
 ### Single-type pipes and cables (item, fluid, energy, gas, source, heat)
@@ -130,7 +130,8 @@ With the **smart upgrade** the screen also shows:
   red), right click removes it. Click the plus slot with an empty hand to type a resource id instead
   (for example `mekanism:hydrogen`); Enter adds it, Esc cancels.
 - **Copy and paste** (small buttons next to the gear): copies the settings of the selected channel (not the name) and
-  applies them to the selected channel of another cable of the same kind. Both buttons need the smart upgrade.
+  applies them to the selected channel of another cable of the same kind. Both buttons are always there; a paste takes
+  over filter, redstone, access side and distribution mode only where the smart upgrade is installed.
 
 ### Universal pipe
 
@@ -139,7 +140,7 @@ same smart gating. In the row of the mode, on the right, sits the **type button*
 type (item, fluid, energy, and gas, source or heat when their modules are on). A left click picks the next type, a right
 click the previous one. **Auto** (the default) takes the first type the neighbouring block offers, so a chest gives an
 item channel and a battery an energy channel; to move a second type through the same side, unlock another channel and
-set its type. Energy channels default to push and pull.
+set its type. A side of an energy cable starts as pull when the block only gives energy (or reports nothing, like a Flux Networks point), and as push when it takes energy or does both; change it with the wrench. A block that pushes energy by itself and reports neither flag gets a small storage from the cable on that side that passes the energy on at once.
 
 ### Wireless transporter and coder
 
@@ -166,36 +167,48 @@ Options whose upgrade is missing are not shown.
 ## Upgrades
 
 Upgrades belong to a cable side, so different machines on one cable can be tuned separately. Put them into the slots
-of the port screen, or right click a cable side with an upgrade to install it. Sneak and right click with the wrench
-takes all upgrades of that side out again; they also drop when the block is broken. A wireless transporter takes the smart and channel upgrades per side and the dimension upgrade for the whole block.
+of the port screen, or right click a cable side with an upgrade to install it. Take them out again in the port screen; they also drop when the block is broken or dismantled (sneak and right click with the wrench). A wireless transporter takes the smart and channel upgrades per side and the dimension upgrade for the whole block.
+
+There is one **performance upgrade** in four tiers (iron, gold, diamond, netherite); a side takes one of them. It sets the amount per transfer, the time between transfers and, for items, how many item types a transfer carries to one target. Wireless transporters have no limit and take no performance upgrade.
+
+| Tier | Items | Fluid / gas (mB) | Source | Heat | Energy (per tick) | Ticks between transfers | Item types |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| none | 8 | 2000 | 1000 | 10000 | 1000 | 40 | 1 |
+| Iron | 16 | 4000 | 2000 | 20000 | 5000 | 20 | 1 |
+| Gold | 64 | 16000 | 8000 | 80000 | 100000 | 10 | 1 |
+| Diamond | 256 | 64000 | 32000 | 320000 | 50000000 | 5 | 2 |
+| Netherite | 10000 | 10000000 | 1000000 | 10000000 | 2147483647 | 1 | 8 |
+
+Energy moves every tick on every cable that carries it; the tier sets the amount per tick. The other upgrades:
 
 | Upgrade | Effect | Maximum |
 | --- | --- | --- |
-| Throughput | One step up per upgrade; items per transfer: 4, 8, 16, 32, 64, 192 (3 stacks), 576 (9), 1728 (27), 10000 | 8 |
-| Speed | The time between transfers shrinks by the same ratio per upgrade, from 2 s (40 ticks) to 1 tick: 40, 25, 16, 10, 6, 4, 3, 2, 1 | 8 |
-| Types | One more item type per transfer (1 to 9) | 8 |
-| Smart | Unlocks filter, priority, side, redstone, copy and paste and the advanced settings (single-type cables) | 1 |
+| Smart | Unlocks filter, priority, side, redstone and the advanced settings (single-type cables, not the energy cable) | 1 |
 | Channel | Unlocks one more channel (single-type cables) | 8 |
 | Dimension | Lets a wireless transporter link across dimensions | 1 |
 
-Without upgrades a port moves 4 items, 1000 mB of fluid or 2000 FE every two seconds (40 ticks). The numbers in this table
-and in the sentence are the defaults of the [configuration](#configuration). An item that a cable delivers into a storage
+The numbers are the defaults of the [configuration](#configuration). An item that a cable delivers into a storage
 can be taken on by the next cable only after the delivering cable's interval has passed, so an item needs at least one
-interval per cable it passes. Fluids, gas, source, heat and energy use the same factors on their own base amounts; their
-balance is still open.
+interval per cable it passes.
 
 Every upgrade is crafted from the **upgrade base**. The base is crafted first (iron ingots around the edge except for
-redstone above and below the centre, a nether quartz in the centre; makes one). An upgrade has glass panes in the
-corners, four of its marker items at the sides and the upgrade base in the centre.
+redstone above and below the centre, a nether quartz in the centre; makes one). The performance upgrades are crafted in
+the crafting table as a chain, always with redstone dust in the corners and the ingot or gem of the tier on the four
+sides; in the centre sits the upgrade base (iron) or the upgrade of the tier before:
 
-| Upgrade | Marker item |
-| --- | --- |
-| Throughput | chest or barrel |
-| Speed | sugar |
-| Types | amethyst shard |
-| Smart | paper |
-| Channel | eye of ender |
-| Dimension | upgrade base + eye of ender + diamond (shapeless) |
+| Upgrade | Sides | Centre |
+| --- | --- | --- |
+| Iron | iron ingot | upgrade base |
+| Gold | gold ingot | iron upgrade |
+| Diamond | diamond | gold upgrade |
+| Netherite | netherite ingot | diamond upgrade |
+
+The smart upgrade has glass panes in the corners, paper at the sides and the upgrade base in the centre; the channel
+upgrade the same with an eye of ender; the dimension upgrade is the upgrade base + eye of ender + diamond (shapeless).
+
+The former throughput, speed and types upgrades are gone. Items of them that you still own can be turned into an upgrade
+base in the crafting table; in saved worlds, a side that held them now holds a stack of upgrade bases in its performance
+slot (take them out; they do nothing there).
 
 <!-- TODO(docs): A small example (lever to lamp over a long distance) with a screenshot. -->
 
@@ -247,18 +260,15 @@ For operators (permission level 2):
 Server and clients should use the same file; the port screen shows the maximums of the local file.
 
 ```toml
-[amount]
-item = 4
-fluid = 1000
-energy = 2000
-gas = 1000
-source = 1000
-heat = 10000
-
-[upgrades]
-throughput = [1, 2, 4, 8, 16, 48, 144, 432, 2500]
-speed = [40, 25, 16, 10, 6, 4, 3, 2, 1]
-item_types = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+[tiers]
+item = [8, 16, 64, 256, 10000]
+fluid = [2000, 4000, 16000, 64000, 10000000]
+energy = [1000, 5000, 100000, 50000000, 2147483647]
+gas = [2000, 4000, 16000, 64000, 10000000]
+source = [1000, 2000, 8000, 32000, 1000000]
+heat = [10000, 20000, 80000, 320000, 10000000]
+speed = [40, 20, 10, 5, 1]
+item_types = [1, 1, 1, 2, 8]
 
 [wireless]
 interval = 10
@@ -268,7 +278,7 @@ interval = 20
 
 [performance]
 idle_interval_max = 40
-target_pause = [20, 40, 80, 100]
+target_pause = [10, 20, 40, 50]
 time_budget_micros = 10000
 run_budget_micros = 2000
 refresh_interval = 100
@@ -276,10 +286,9 @@ refresh_interval = 100
 
 | Entry | Meaning |
 | --- | --- |
-| `amount` | Units per transfer and source side without upgrades: items, millibuckets, FE, millibuckets of gas, source, heat units |
-| `throughput` | Factor on the amount; entry *n* applies with *n* throughput upgrades |
-| `speed` | Ticks between two transfers; entry *n* applies with *n* speed upgrades |
-| `item_types` | Item types per transfer and target; entry *n* applies with *n* type upgrades |
+| `item`, `fluid`, `energy`, `gas`, `source`, `heat` | Units per transfer and source side for none, iron, gold, diamond and netherite: items, millibuckets, FE per tick, millibuckets of gas, source, heat units |
+| `speed` | Ticks between two transfers for the five tiers (energy always moves every tick) |
+| `item_types` | Item types per transfer and target for the five tiers |
 | `wireless.interval`, `redstone.interval` | Ticks between two runs of a wireless transporter or a redstone cable |
 | `idle_interval_max` | Longest time in ticks that a source which has moved nothing for more than 30 ticks skips its runs; goods that a cable delivers next to it end the skipping at once; 0 turns the skipping off |
 | `target_pause` | Ticks a target is skipped after it refused goods, by number of refusals in a row; the last entry repeats |
@@ -287,10 +296,9 @@ refresh_interval = 100
 | `run_budget_micros` | Microseconds one run of one cable may use; a cable that would take longer moves the rest in its next run; 0 means no limit |
 | `refresh_interval` | Ticks between two checks of a cable's connections; changes next to the cable are noticed at once |
 
-A file that still holds the tables of the first release is rewritten with the current ones when the mod starts; tables you changed are kept.
+A file from before the performance tiers is rewritten once: its `[amount]` and `[upgrades]` sections are replaced by the `[tiers]` section with the defaults, and a `target_pause` that holds exactly the former default (20, 40, 80, 100) is replaced by the halved one. Marker lines at the top of the file keep this from happening again, so values you set afterwards stay.
 
-The number of entries of a list minus one is the maximum number of that upgrade (at most 63). Entries must be whole
-numbers; wrong entries are reported in the log and replaced by the defaults.
+Every list has five entries (none, iron, gold, diamond, netherite). Entries must be whole numbers; wrong entries are reported in the log and replaced by the defaults.
 
 ## Building from source
 

@@ -9,6 +9,7 @@ import io.github.fishgames.vectrum.gui.EndpointMenu;
 import io.github.fishgames.vectrum.gui.PipeMenu;
 import io.github.fishgames.vectrum.platform.neoforge.ars.ArsCompat;
 import io.github.fishgames.vectrum.platform.neoforge.mekanism.MekanismCompat;
+import io.github.fishgames.vectrum.registry.ModBlockEntities;
 import io.github.fishgames.vectrum.registry.ModMenus;
 import io.github.fishgames.vectrum.registry.Registration;
 import io.github.fishgames.vectrum.transfer.Ports;
@@ -22,6 +23,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.InterModEnqueueEvent;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
@@ -52,6 +55,7 @@ public final class VectrumNeoForge {
         NeoForgeNet.init(modBus);
         modBus.addListener(VectrumNeoForge::onRegister);
         modBus.addListener(VectrumNeoForge::onGatherData);
+        modBus.addListener(VectrumNeoForge::onRegisterCapabilities);
         modBus.addListener(VectrumNeoForge::onEnqueueMessages);
         NeoForge.EVENT_BUS.addListener(VectrumNeoForge::onRegisterCommands);
         NeoForgeWrenchInterop.register();
@@ -63,6 +67,11 @@ public final class VectrumNeoForge {
         }
     }
 
+    private static void onRegisterCapabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ModBlockEntities.RELAY.get(),
+                (relay, side) -> side == null ? null : new NeoForgeRelayStorage(relay, side));
+    }
+
     private static void onRegisterCommands(RegisterCommandsEvent event) {
         VectrumCommands.register(event.getDispatcher());
     }
@@ -72,6 +81,7 @@ public final class VectrumNeoForge {
         bind(event, Registries.ITEM);
         bind(event, Registries.CREATIVE_MODE_TAB);
         bind(event, Registries.MENU);
+        bind(event, Registries.BLOCK_ENTITY_TYPE);
     }
 
     private static <T> void bind(RegisterEvent event, ResourceKey<? extends Registry<T>> registry) {

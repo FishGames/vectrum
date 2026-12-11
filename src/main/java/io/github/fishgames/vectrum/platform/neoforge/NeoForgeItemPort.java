@@ -3,6 +3,7 @@ package io.github.fishgames.vectrum.platform.neoforge;
 import io.github.fishgames.vectrum.Vectrum;
 import io.github.fishgames.vectrum.core.util.SaturatedMath;
 import io.github.fishgames.vectrum.transfer.ItemPort;
+import io.github.fishgames.vectrum.transfer.TypeLog;
 import io.github.fishgames.vectrum.transfer.Port;
 import io.github.fishgames.vectrum.transfer.ResourceIds;
 import io.github.fishgames.vectrum.transfer.RunLimit;
@@ -12,7 +13,7 @@ import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -34,7 +35,7 @@ final class NeoForgeItemPort implements ItemPort {
     public boolean canGive(Predicate<String> filter) {
         for (int slot : occupiedSlots()) {
             ItemStack stack = handler.getStackInSlot(slot);
-            if (!stack.isEmpty() && (filter == ALL || filter.test(ResourceIds.of(stack.getItem())))) {
+            if (!stack.isEmpty() && (filter == ALL || filter.test(ResourceIds.of(stack)))) {
                 return true;
             }
         }
@@ -43,7 +44,7 @@ final class NeoForgeItemPort implements ItemPort {
         }
         for (int slot = 0; slot < handler.getSlots(); slot++) {
             ItemStack probe = handler.extractItem(slot, 1, true);
-            if (!probe.isEmpty() && (filter == ALL || filter.test(ResourceIds.of(probe.getItem())))) {
+            if (!probe.isEmpty() && (filter == ALL || filter.test(ResourceIds.of(probe)))) {
                 return true;
             }
         }
@@ -51,7 +52,7 @@ final class NeoForgeItemPort implements ItemPort {
     }
 
     @Override
-    public long moveTo(Port target, long requested, Predicate<String> filter, int maxTypes) {
+    public long moveTo(Port target, long requested, Predicate<String> filter, int maxTypes, TypeLog log) {
         if (requested <= 0 || !(target instanceof NeoForgeItemPort other) || other.handler == handler) {
             return 0;
         }
@@ -61,8 +62,9 @@ final class NeoForgeItemPort implements ItemPort {
 
         int moved = 0;
         List<ItemStack> movedTypes = new ArrayList<>(); // item types moved so far
+        int heldBefore = log == null ? 0 : log.size();
         List<ItemStack> refused = null;                  // stacks the target took none of
-        Map<Item, Boolean> verdicts = filter == ALL ? null : new IdentityHashMap<>();
+        Map<String, Boolean> verdicts = filter == ALL ? null : new HashMap<>();
         int[] slots = occupiedSlots();
         if (slots.length == 0) {
             slots = allSlots();
@@ -74,10 +76,17 @@ final class NeoForgeItemPort implements ItemPort {
                 RunLimit.progress();
                 // 1. probe: slot offer
                 ItemStack probe = from.extractItem(slot, max - moved, true);
-                if (probe.isEmpty() || (verdicts != null && !allowed(verdicts, filter, probe.getItem()))) {
+                if (probe.isEmpty() || (verdicts != null && !allowed(verdicts, filter, probe))) {
+                    break;
+                }
+                if (log != null && containsType(log.held(), probe)) {
                     break;
                 }
                 if (movedTypes.size() >= maxTypes && !containsType(movedTypes, probe)) {
+                    // Held back by the type limit only: lower priority targets must not take this type this round
+                    if (log != null && ItemHandlerHelper.insertItem(to, probe, true).getCount() < probe.getCount()) {
+                        log.<ItemStack>held().add(probe);
+                    }
                     break;
                 }
                 if (refused != null && containsType(refused, probe)) {
@@ -151,11 +160,12 @@ final class NeoForgeItemPort implements ItemPort {
         return all;
     }
 
-    private static boolean allowed(Map<Item, Boolean> verdicts, Predicate<String> filter, Item item) {
-        Boolean known = verdicts.get(item);
+    private static boolean allowed(Map<String, Boolean> verdicts, Predicate<String> filter, ItemStack stack) {
+        String id = ResourceIds.of(stack);
+        Boolean known = verdicts.get(id);
         if (known == null) {
-            known = filter.test(ResourceIds.of(item));
-            verdicts.put(item, known);
+            known = filter.test(id);
+            verdicts.put(id, known);
         }
         return known;
     }

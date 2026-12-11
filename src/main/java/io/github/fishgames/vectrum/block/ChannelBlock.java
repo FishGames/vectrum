@@ -33,6 +33,11 @@ public interface ChannelBlock {
     /** Role of a channel of {@code type} that has none chosen. */
     EndpointMode defaultMode(Level level, BlockPos neighbour, TransportType type);
 
+    /** As above, for the side {@code side} of the block at {@code pos}; energy channels start by what the neighbour reports. */
+    default EndpointMode defaultMode(Level level, BlockPos pos, Direction side, TransportType type) {
+        return defaultMode(level, pos.relative(side), type);
+    }
+
     /** Re-evaluates the block after a setting changed. */
     void refresh(Level level, BlockPos pos);
 }

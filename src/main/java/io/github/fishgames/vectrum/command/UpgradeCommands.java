@@ -11,7 +11,6 @@ import io.github.fishgames.vectrum.block.WirelessBlock;
 import io.github.fishgames.vectrum.core.transport.TransportType;
 import io.github.fishgames.vectrum.core.upgrade.UpgradeType;
 import io.github.fishgames.vectrum.core.upgrade.Upgrades;
-import io.github.fishgames.vectrum.registry.ModItems;
 import io.github.fishgames.vectrum.world.LevelNetworks;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -71,7 +70,9 @@ final class UpgradeCommands {
     private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, String> typeArgument() {
         return Commands.argument("type", StringArgumentType.word())
                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                        Arrays.stream(UpgradeType.VALUES).map(UpgradeType::id), builder));
+                        java.util.stream.Stream.concat(Arrays.stream(UpgradeType.TIER_NAMES),
+                                Arrays.stream(UpgradeType.VALUES).filter(type -> type != UpgradeType.TIER
+                                        && type != UpgradeType.BASE).map(UpgradeType::id)), builder));
     }
 
     private interface Action {
@@ -120,7 +121,12 @@ final class UpgradeCommands {
         StringBuilder list = new StringBuilder();
         for (UpgradeType type : UpgradeType.VALUES) {
             if (upgrades.count(type) > 0) {
-                list.append(list.length() == 0 ? "" : ", ").append(type.id()).append(' ').append(upgrades.count(type));
+                list.append(list.length() == 0 ? "" : ", ");
+                if (type == UpgradeType.TIER) {
+                    list.append(UpgradeType.TIER_NAMES[upgrades.count(type) - 1]);
+                } else {
+                    list.append(type.id()).append(' ').append(upgrades.count(type));
+                }
             }
         }
         return list.length() == 0 ? Component.translatable("command.vectrum.upgrade.none")
@@ -138,8 +144,9 @@ final class UpgradeCommands {
 
     private static int change(CommandContext<CommandSourceStack> context, int delta) throws CommandSyntaxException {
         String name = StringArgumentType.getString(context, "type");
-        UpgradeType type = UpgradeType.byId(name);
-        if (type == null) {
+        int tier = UpgradeType.tierByName(name);
+        UpgradeType type = tier > 0 ? UpgradeType.TIER : UpgradeType.byId(name);
+        if (type == null || type == UpgradeType.BASE) {
             context.getSource().sendFailure(Component.translatable("command.vectrum.upgrade.unknown_type", name));
             return 0;
         }
@@ -157,15 +164,20 @@ final class UpgradeCommands {
                 return 0;
             }
             Upgrades before = blockLevel ? networks.blockUpgrades(pos) : networks.upgrades(pos, side);
-            Upgrades after = before.with(type, before.count(type) + delta);
+            Upgrades after;
+            if (type == UpgradeType.TIER) {
+                // add: installs the tier (replacing the one in place); remove: takes the performance upgrade out
+                after = delta > 0 ? before.with(UpgradeType.TIER, tier) : before.with(UpgradeType.TIER, 0);
+            } else {
+                after = before.with(type, before.count(type) + delta);
+            }
             if (blockLevel) {
                 networks.setBlockUpgrades(pos, after);
             } else {
                 networks.setUpgrades(pos, side, after);
             }
             context.getSource().sendSuccess(() -> Component.translatable("command.vectrum.upgrade.changed",
-                    pos.toShortString(), Component.translatable(ModItems.upgrade(type).getDescriptionId()),
-                    after.count(type), type.maxCount()), true);
+                    pos.toShortString(), Component.literal(name), after.count(type), type.maxCount()), true);
             return after.count(type);
         });
     }

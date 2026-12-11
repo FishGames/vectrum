@@ -1,5 +1,6 @@
 package io.github.fishgames.vectrum.platform.forge;
 
+import io.github.fishgames.vectrum.block.entity.RelayEntity;
 import io.github.fishgames.vectrum.transfer.Port;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,7 +15,7 @@ final class ForgeEnergyPorts {
 
     static Port find(Level level, BlockPos pos, Direction side) {
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity == null) {
+        if (blockEntity == null || blockEntity instanceof RelayEntity) {
             return null;
         }
         return blockEntity.getCapability(ForgeCapabilities.ENERGY, side)

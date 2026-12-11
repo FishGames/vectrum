@@ -36,7 +36,10 @@ public final class VectrumEmiPlugin implements EmiPlugin {
             if (stack.isEmpty()) {
                 return false;
             }
-            VectrumNet.sendFilterId(stack.getId().toString());
+            // An item stack carries its variant (potion, enchantments); the plain id would turn every potion into "minecraft:potion"
+            net.minecraft.world.item.ItemStack item = stack.getItemStack();
+            VectrumNet.sendFilterId(item.isEmpty() ? stack.getId().toString()
+                    : io.github.fishgames.vectrum.transfer.ResourceIds.of(item));
             return true;
         }
 

@@ -1,7 +1,5 @@
 package io.github.fishgames.vectrum.core.upgrade;
 
-import io.github.fishgames.vectrum.core.config.VectrumConfig;
-
 import java.util.Arrays;
 
 /** Upgrade counts of a block. Immutable. */
@@ -14,11 +12,15 @@ public final class Upgrades {
         this.counts = counts;
     }
 
-    /** Builds from stored counts; missing entries are 0, values are clamped to 0..{@link VectrumConfig#MAX_UPGRADE_COUNT}. */
+    /** Builds from stored counts; missing entries are 0, values are clamped to 0..maximum of their type. */
     public static Upgrades of(int[] stored) {
         int[] counts = new int[UpgradeType.VALUES.length];
         for (int i = 0; i < counts.length && i < stored.length; i++) {
-            counts[i] = Math.max(0, Math.min(stored[i], VectrumConfig.MAX_UPGRADE_COUNT));
+            counts[i] = Math.max(0, Math.min(stored[i], UpgradeType.VALUES[i].maxCount()));
+        }
+        // A side holds either a tier or leftover bases in its performance slot, never both
+        if (counts[UpgradeType.TIER.ordinal()] > 0) {
+            counts[UpgradeType.BASE.ordinal()] = 0;
         }
         return isAllZero(counts) ? EMPTY : new Upgrades(counts);
     }
@@ -47,6 +49,11 @@ public final class Upgrades {
     public Upgrades with(UpgradeType type, int count) {
         int[] copy = counts.clone();
         copy[type.ordinal()] = Math.max(0, Math.min(count, type.maxCount()));
+        if (type == UpgradeType.TIER && copy[type.ordinal()] > 0) {
+            copy[UpgradeType.BASE.ordinal()] = 0;
+        } else if (type == UpgradeType.BASE && copy[type.ordinal()] > 0) {
+            copy[UpgradeType.TIER.ordinal()] = 0;
+        }
         return isAllZero(copy) ? EMPTY : new Upgrades(copy);
     }
 

@@ -97,6 +97,10 @@ public final class LevelNetworks extends SavedData {
     private static final String TAG_FILTER_BLACK = "black";
     private static final String TAG_VALUE = "value";
     private static final String TAG_UPGRADES = "upgrades";
+    /** Present once the stored upgrade counts use the layout with the performance tier (E181). */
+    private static final String TAG_UPGRADES_TIERED = "upgradesTiered";
+    /** Present once the energy sides that held the former "push and pull" role have been reset (E180). */
+    private static final String TAG_ENERGY_ROLES = "energyRoles";
     private static final String TAG_COUNTS = "counts";
     private static final String TAG_SLOT = "slot";
     private static final String TAG_SEVERED = "severed";
@@ -374,6 +378,26 @@ public final class LevelNetworks extends SavedData {
         return roleOf(settings(pos, side, channel), channel, defaultRole);
     }
 
+    /**
+     * Role of one channel that carries {@code type}: as {@link #channelRole(BlockPos, Direction, int, EndpointMode)},
+     * the default role is only asked for when the channel has no chosen role (it can cost a look at the neighbour).
+     */
+    public EndpointMode channelRole(io.github.fishgames.vectrum.block.ChannelBlock block, Level level, BlockPos pos,
+                                    Direction side, int channel, TransportType type) {
+        if (channel >= UpgradeEffects.channels(upgrades(pos, side))) {
+            return EndpointMode.OFF;
+        }
+        PortSettings stored = settings(pos, side, channel);
+        if (!stored.enabled(channel)) {
+            return EndpointMode.OFF;
+        }
+        return switch (stored.role()) {
+            case PULL -> EndpointMode.SOURCE;
+            case PUSH -> EndpointMode.TARGET;
+            case DEFAULT -> block.defaultMode(level, pos, side, type);
+        };
+    }
+
     private static EndpointMode roleOf(PortSettings stored, int channel, EndpointMode defaultRole) {
         if (!stored.enabled(channel)) {
             return EndpointMode.OFF;
@@ -640,6 +664,16 @@ public final class LevelNetworks extends SavedData {
         return Math.max(allowed, chosen);
     }
 
+    /**
+     * Ticks between two transfers of a channel that carries {@code type}: energy moves every tick (E183), apart from
+     * the wireless transporter, which keeps its own interval; the chosen delay of the channel still applies.
+     */
+    public int interval(TransportType type, BlockPos pos, Direction side, int channel) {
+        SourceInfo info = source(pos);
+        int allowed = TransportType.ENERGY.equals(type) && !info.unlimited ? 1 : info.interval[side.get3DDataValue()];
+        return Math.max(allowed, settings(pos, side, channel).delay());
+    }
+
     /** Maximum item types per transfer to one target, for this source side. */
     public int maxTypes(BlockPos pos, Direction side) {
         return source(pos).maxTypes[side.get3DDataValue()];
@@ -670,9 +704,14 @@ public final class LevelNetworks extends SavedData {
     }
 
     public void noteSideRun(BlockPos pos, Direction side, int channel, long now) {
+        noteSideRun(null, pos, side, channel, now);
+    }
+
+    /** As {@link #noteSideRun(BlockPos, Direction, int, long)}, for a channel that carries {@code type}. */
+    public void noteSideRun(TransportType type, BlockPos pos, Direction side, int channel, long now) {
         SourceInfo info = source(pos);
         int index = PortKey.index(side.get3DDataValue(), channel);
-        long next = now + interval(pos, side, channel);
+        long next = now + (type == null ? interval(pos, side, channel) : interval(type, pos, side, channel));
         // A channel whose goods were held back by their transit time comes back as soon as they are ready
         long retry = info.retry[index];
         if (retry > now && retry < next) {
@@ -775,6 +814,14 @@ public final class LevelNetworks extends SavedData {
      * @return ticks until the next tick of the block, always {@code interval}
      */
     public int nextDelay(BlockPos pos, boolean transferred, int interval, long now) {
+        return nextDelay(pos, transferred, interval, now, false);
+    }
+
+    /**
+     * As {@link #nextDelay(BlockPos, boolean, int, long)}; {@code energy}: the block is an energy cable, which waits at
+     * most half as long (E183).
+     */
+    public int nextDelay(BlockPos pos, boolean transferred, int interval, long now, boolean energy) {
         long key = pos.asLong();
         if (transferred) {
             if (!idle.isEmpty()) {
@@ -783,6 +830,9 @@ public final class LevelNetworks extends SavedData {
             return interval;
         }
         int max = VectrumConfig.get().idleIntervalMax();
+        if (energy) {
+            max /= 2;
+        }
         if (max <= interval) {
             return interval;
         }
@@ -1152,12 +1202,7 @@ public final class LevelNetworks extends SavedData {
                 return manual;
             }
         }
-        if ((TransportType.FLUID.equals(type) || TransportType.ENERGY.equals(type))
-                && upgrades.count(UpgradeType.THROUGHPUT) >= VectrumConfig.get().maxThroughputUpgrades()) {
-            // Fluids and energy are unlimited with every throughput upgrade installed (on a universal pipe too)
-            return WirelessBlock.UNLIMITED;
-        }
-        long amount = UpgradeEffects.throughput(baseLimit(type.id()), upgrades);
+        long amount = UpgradeEffects.amount(type.id(), upgrades);
         // A universal pipe carries one type per channel but all types in one block: half the amount, at least 1
         return universalBlocks.contains(pos.asLong()) ? Math.max(1, amount / 2) : amount;
     }
@@ -1504,11 +1549,15 @@ public final class LevelNetworks extends SavedData {
                 int channels = UpgradeEffects.channels(upgrades(pos, side));
                 for (int channel = 0; channel < channels; channel++) {
                     if (!type.equals(conduit.channelType(this, level, pos, side, channel))
-                            || channelRole(pos, side, channel, conduit.defaultMode(level, pos.relative(side), type))
-                            != EndpointMode.TARGET) {
+                            || channelRole(conduit, level, pos, side, channel, type) != EndpointMode.TARGET) {
                         continue;
                     }
                     PortSettings effective = effectiveSettings(pos, side, channel, conduit.gating());
+                    if (TransportType.ENERGY.equals(type)) {
+                        // Energy knows no priority, redstone control or distribution mode (E183)
+                        effective = effective.withPriority(0).withRedstone(RedstoneMode.IGNORE)
+                                .withMode(DistributionMode.DEFAULT);
+                    }
                     result.add(Target.of(type, level, pos, side, channel, accessFace(effective, side),
                             pos.relative(side), effective));
                 }
@@ -1526,7 +1575,7 @@ public final class LevelNetworks extends SavedData {
     /**
      * Counts source and target sides of a network (loaded chunks only).
      *
-     * @return {@code {sources, targets}}; an energy push side counts as both
+     * @return {@code {sources, targets}}
      */
     public int[] countPorts(ServerLevel level, TransportType type, Network network) {
         int sources = 0;
@@ -1548,12 +1597,8 @@ public final class LevelNetworks extends SavedData {
                         if (!type.equals(conduit.channelType(this, level, pos, side, channel))) {
                             continue;
                         }
-                        EndpointMode role = channelRole(pos, side, channel,
-                                conduit.defaultMode(level, pos.relative(side), type));
-                        if (TransportType.ENERGY.equals(type) && role == EndpointMode.TARGET) {
-                            sources++; // a push side also takes energy out of its storage
-                            targets++;
-                        } else if (role == EndpointMode.SOURCE) {
+                        EndpointMode role = channelRole(conduit, level, pos, side, channel, type);
+                        if (role == EndpointMode.SOURCE) {
                             sources++;
                         } else if (role == EndpointMode.TARGET) {
                             targets++;
@@ -1697,6 +1742,8 @@ public final class LevelNetworks extends SavedData {
             }
         }
         tag.put(TAG_UPGRADES, savedUpgrades);
+        tag.putInt(TAG_UPGRADES_TIERED, 1);
+        tag.putInt(TAG_ENERGY_ROLES, 1);
 
         ListTag savedSevered = new ListTag();
         for (Map.Entry<Long, Integer> entry : severed.entrySet()) {
@@ -1756,15 +1803,60 @@ public final class LevelNetworks extends SavedData {
      * its limit; those entries are dropped, leaving the manually set ones.
      */
     private void dropLegacyLimits() {
-        for (Map.Entry<String, ThroughputLimits> entry : limits.entrySet()) {
-            long base = baseLimit(entry.getKey());
-            ThroughputLimits limit = entry.getValue();
-            for (Map.Entry<BlockCoord, Long> own : new ArrayList<>(limit.overrides().entrySet())) {
-                int count = upgrades.get(own.getKey(), UpgradeTable.BLOCK).count(UpgradeType.THROUGHPUT);
-                long legacy = count > 30 ? Long.MAX_VALUE
-                        : SaturatedMath.multiplySaturated(base, 1L << (2 * count));
-                if (own.getValue() == legacy) {
-                    limit.reset(own.getKey());
+        for (ThroughputLimits limit : limits.values()) {
+            for (BlockCoord coord : new ArrayList<>(limit.overrides().keySet())) {
+                // The derived values belong to blocks that held throughput upgrades; those are leftover bases now (E181)
+                for (int slot = 0; slot < UpgradeTable.SLOTS; slot++) {
+                    if (upgrades.get(coord, slot).has(UpgradeType.BASE)) {
+                        limit.reset(coord);
+                        break;
+                    }
+                }
+            }
+        }
+        setDirty();
+    }
+
+    /**
+     * Upgrade counts of a save from before the performance tiers (E181): throughput, speed, types, dimension, smart,
+     * channel. The three first kinds are gone; what the side held of them becomes a stack of upgrade bases, which the
+     * player can take out of the performance slot and not put back in as an upgrade.
+     */
+    static int[] tieredCounts(int[] legacy) {
+        int[] counts = new int[UpgradeType.VALUES.length];
+        long bases = 0;
+        for (int i = 0; i < 3 && i < legacy.length; i++) {
+            bases += Math.max(0, legacy[i]);
+        }
+        counts[UpgradeType.BASE.ordinal()] = (int) Math.min(bases, UpgradeType.MAX_BASES);
+        counts[UpgradeType.DIMENSION.ordinal()] = legacy.length > 3 ? legacy[3] : 0;
+        counts[UpgradeType.SMART.ordinal()] = legacy.length > 4 ? legacy[4] : 0;
+        counts[UpgradeType.CHANNEL.ordinal()] = legacy.length > 5 ? legacy[5] : 0;
+        return counts;
+    }
+
+    /**
+     * Energy sides that held the role "push" (which until E180 meant push and pull) lose it: they get their start role
+     * again when the block next looks at its neighbour. For the other transport types push is the default role, so the
+     * reset changes nothing for them.
+     */
+    private void resetEnergyPushRoles() {
+        if (!registry.hasLayer(TransportType.ENERGY.id())) {
+            return;
+        }
+        for (NodeInfo node : registry.graph(TransportType.ENERGY.id()).snapshot()) {
+            BlockCoord coord = node.pos();
+            for (int side = 0; side < SIDES; side++) {
+                if (!settings.hasSide(coord, side)) {
+                    continue;
+                }
+                for (int channel = 0; channel < CHANNELS; channel++) {
+                    PortKey key = new PortKey(coord, io.github.fishgames.vectrum.core.network.Direction.VALUES[side],
+                            channel);
+                    PortSettings stored = settings.get(key);
+                    if (stored.role() == ChannelRole.PUSH) {
+                        settings.set(key, stored.withRole(ChannelRole.DEFAULT));
+                    }
                 }
             }
         }
@@ -1877,12 +1969,14 @@ public final class LevelNetworks extends SavedData {
             }
         }
         ListTag savedUpgrades = tag.getList(TAG_UPGRADES, Tag.TAG_COMPOUND);
+        boolean tiered = tag.contains(TAG_UPGRADES_TIERED);
         for (int i = 0; i < savedUpgrades.size(); i++) {
             CompoundTag item = savedUpgrades.getCompound(i);
             int slot = item.contains(TAG_SLOT) ? item.getInt(TAG_SLOT) : UpgradeTable.BLOCK;
             if (slot >= 0 && slot < UpgradeTable.SLOTS) {
+                int[] counts = item.getIntArray(TAG_COUNTS);
                 networks.upgrades.set(networks.coord(BlockPos.of(item.getLong(TAG_POS))), slot,
-                        Upgrades.of(item.getIntArray(TAG_COUNTS)));
+                        Upgrades.of(tiered ? counts : tieredCounts(counts)));
             }
         }
         ListTag savedSevered = tag.getList(TAG_SEVERED, Tag.TAG_COMPOUND);
@@ -1895,6 +1989,9 @@ public final class LevelNetworks extends SavedData {
         }
         if (!tag.contains(TAG_ROLE_DEFAULT)) {
             networks.keepTargetDefault();
+        }
+        if (!tag.contains(TAG_ENERGY_ROLES)) {
+            networks.resetEnergyPushRoles();
         }
         networks.adoptLegacyModes();
         if (!tag.contains(TAG_LIMITS_MANUAL)) {

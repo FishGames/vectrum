@@ -62,7 +62,7 @@ class ChannelsTest {
 
     @Test
     void upgradeKindsDecideWhichUpgradesFit() {
-        for (UpgradeType type : new UpgradeType[]{UpgradeType.THROUGHPUT, UpgradeType.SPEED, UpgradeType.TYPES}) {
+        for (UpgradeType type : new UpgradeType[]{UpgradeType.TIER, UpgradeType.BASE}) {
             assertTrue(type.fits(UpgradeType.Kind.LEGACY_CABLE));
             assertTrue(type.fits(UpgradeType.Kind.CHANNEL_CABLE));
             assertFalse(type.fits(UpgradeType.Kind.WIRELESS));

@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import io.github.fishgames.vectrum.core.config.ConfigFile;
 import io.github.fishgames.vectrum.core.config.VectrumConfig;
 import io.github.fishgames.vectrum.core.transport.TransportType;
+import io.github.fishgames.vectrum.registry.ModBlockEntities;
 import io.github.fishgames.vectrum.registry.ModBlocks;
 import io.github.fishgames.vectrum.registry.ModCreativeTabs;
 import io.github.fishgames.vectrum.registry.ModMenus;
@@ -30,6 +31,7 @@ public final class Vectrum {
         ModItems.init();
         ModCreativeTabs.init();
         ModMenus.init();
+        ModBlockEntities.init();
         // Redstone port finder
         Ports.setFinder(TransportType.REDSTONE, RedstonePorts::find);
 

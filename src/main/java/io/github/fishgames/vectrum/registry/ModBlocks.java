@@ -4,6 +4,7 @@ import io.github.fishgames.vectrum.block.CableBlock;
 import io.github.fishgames.vectrum.block.CoderBlock;
 import io.github.fishgames.vectrum.block.DigitalCableBlock;
 import io.github.fishgames.vectrum.block.EndpointBlock;
+import io.github.fishgames.vectrum.block.RelayCableBlock;
 import io.github.fishgames.vectrum.Modules;
 import io.github.fishgames.vectrum.block.WirelessBlock;
 import io.github.fishgames.vectrum.core.transport.TransportType;
@@ -69,7 +70,7 @@ public final class ModBlocks {
                     .noOcclusion()));
 
     /** Energy cable. */
-    public static final Registered<Block> ENERGY_CABLE = block("energy_cable", () -> new CableBlock(TransportType.ENERGY,
+    public static final Registered<Block> ENERGY_CABLE = block("energy_cable", () -> new RelayCableBlock(TransportType.ENERGY,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_RED)
                     .strength(0.8F)
@@ -77,7 +78,7 @@ public final class ModBlocks {
                     .noOcclusion()));
 
     /** Universal pipe. */
-    public static final Registered<Block> UNIVERSAL_PIPE = block("universal_pipe", () -> new CableBlock(
+    public static final Registered<Block> UNIVERSAL_PIPE = block("universal_pipe", () -> new RelayCableBlock(
             Modules.quantityTypes(),
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_PURPLE)

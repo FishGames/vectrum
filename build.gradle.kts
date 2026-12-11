@@ -239,6 +239,15 @@ tasks.processResources {
     exclude(".cache/**")
 }
 
+// Loader-specific tests only compile for their own loader
+sourceSets {
+    test {
+        listOf("fabric", "forge", "neoforge")
+            .filter { it != sourcePlatform }
+            .forEach { java.exclude("**/platform/$it/**") }
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
     systemProperty("vectrum.coreDir", rootProject.file("src/main/java/io/github/fishgames/vectrum/core").absolutePath)

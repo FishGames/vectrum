@@ -10,9 +10,11 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfigFileTest {
@@ -38,54 +40,39 @@ class ConfigFileTest {
     }
 
     @Test
-    void sourceAndHeatAmountsHaveDefaultsAndAreRead() {
-        assertEquals(500, VectrumConfig.DEFAULTS.baseAmount("vectrum:source"));
-        assertEquals(500, VectrumConfig.DEFAULTS.baseAmount("vectrum:gas"));
-        assertEquals(10_000, VectrumConfig.DEFAULTS.baseAmount("vectrum:heat"));
+    void defaultTiersFollowTheDecision() {
+        VectrumConfig config = VectrumConfig.DEFAULTS;
 
-        ConfigFile.Result result = ConfigFile.parse(List.of("[amount]", "source = 250", "heat = 77"));
-
-        assertEquals(List.of(), result.warnings());
-        assertEquals(250, result.config().baseAmount("vectrum:source"));
-        assertEquals(77, result.config().baseAmount("vectrum:heat"));
-        assertEquals(500, result.config().baseAmount("vectrum:gas"));
+        assertEquals(8, config.amount("vectrum:item", 0));
+        assertEquals(10_000, config.amount("vectrum:item", 4));
+        assertEquals(2_000, config.amount("vectrum:fluid", 0));
+        assertEquals(10_000_000, config.amount("vectrum:fluid", 4));
+        assertEquals(1_000, config.amount("vectrum:energy", 0));
+        assertEquals(Integer.MAX_VALUE, config.amount("vectrum:energy", 4));
+        assertEquals(1_000, config.amount("vectrum:source", 0));
+        assertEquals(10_000, config.amount("vectrum:heat", 0));
+        assertEquals(40, config.transferInterval(0));
+        assertEquals(1, config.transferInterval(4));
+        assertEquals(1, config.itemTypesPerTransfer(0));
+        assertEquals(2, config.itemTypesPerTransfer(3));
+        assertEquals(8, config.itemTypesPerTransfer(4));
+        assertEquals(10, config.targetPause(1));
+        assertEquals(50, config.targetPause(9));
     }
 
     @Test
-    void formerGasAndSourceDefaultsMoveToTheNewOnesOnce() {
-        List<String> lines = new java.util.ArrayList<>(List.of("[amount]", "gas = 1000", "source = 1000  # old", "fluid = 1000"));
-
-        assertTrue(ConfigFile.migrateAmounts(lines));
-        ConfigFile.Result first = ConfigFile.parse(lines);
-        assertEquals(500, first.config().baseAmount("vectrum:gas"));
-        assertEquals(500, first.config().baseAmount("vectrum:source"));
-        assertEquals(1000, first.config().baseAmount("vectrum:fluid"));
-
-        // A value the player sets to 1000 afterwards is kept: the marker line says the file is migrated
-        lines.set(lines.indexOf("gas = 500"), "gas = 1000");
-        assertEquals(false, ConfigFile.migrateAmounts(lines));
-        assertEquals(1000, ConfigFile.parse(lines).config().baseAmount("vectrum:gas"));
-    }
-
-    @Test
-    void valuesAndTablesAreRead() {
+    void tablesAreRead() {
         ConfigFile.Result result = ConfigFile.parse(List.of(
-                "[amount]", "item = 8  # per transfer", "",
-                "[upgrades]", "throughput = [1, 2, 3]", "speed = [20, 10]", "item_types = [2]",
+                "[tiers]", "item = [1, 2, 3, 4, 5]  # items", "speed = [20, 10, 5, 2, 1]", "item_types = [1, 2, 3, 4, 5]",
                 "[performance]", "idle_interval_max = 0", "target_pause = [5]", "time_budget_micros = 0",
                 "run_budget_micros = 500"));
         VectrumConfig config = result.config();
 
         assertEquals(List.of(), result.warnings());
-        assertEquals(8, config.baseAmount("vectrum:item"));
-        assertEquals(1000, config.baseAmount("vectrum:fluid"));
-        assertEquals(2, config.maxThroughputUpgrades());
-        assertEquals(3, config.throughputFactor(2));
-        assertEquals(3, config.throughputFactor(40));
-        assertEquals(1, config.maxSpeedUpgrades());
+        assertEquals(3, config.amount("vectrum:item", 2));
+        assertEquals(2_000, config.amount("vectrum:fluid", 0));
         assertEquals(10, config.transferInterval(1));
-        assertEquals(0, config.maxTypeUpgrades());
-        assertEquals(2, config.itemTypesPerTransfer(5));
+        assertEquals(5, config.itemTypesPerTransfer(4));
         assertEquals(0, config.idleIntervalMax());
         assertEquals(5, config.targetPause(1));
         assertEquals(5, config.targetPause(9));
@@ -96,32 +83,64 @@ class ConfigFileTest {
     @Test
     void invalidEntriesFallBackWithAWarning() {
         ConfigFile.Result result = ConfigFile.parse(List.of(
-                "[amount]", "item = 0", "fluid = abc",
-                "[upgrades]", "throughput = [1, x]", "speed = []",
+                "[tiers]", "item = [0, 1, 2, 3, 4]", "fluid = abc", "speed = [1, x]",
                 "[nothing]", "key = 1", "garbage"));
 
-        assertEquals(4, result.config().baseAmount("vectrum:item"));
-        assertEquals(1000, result.config().baseAmount("vectrum:fluid"));
-        assertEquals(8, result.config().maxThroughputUpgrades());
-        assertEquals(8, result.config().maxSpeedUpgrades());
-        assertEquals(6, result.warnings().size(), result.warnings().toString());
+        assertEquals(8, result.config().amount("vectrum:item", 0));
+        assertEquals(2_000, result.config().amount("vectrum:fluid", 0));
+        assertEquals(40, result.config().transferInterval(0));
+        assertFalse(result.warnings().isEmpty());
     }
 
     @Test
-    void tablesDriveTheUpgradeEffects() {
+    void tierDecidesTheUpgradeEffects() {
         VectrumConfig.set(ConfigFile.parse(List.of(
-                "[amount]", "item = 2",
-                "[upgrades]", "throughput = [1, 10]", "speed = [8, 3]", "item_types = [1, 7]")).config());
+                "[tiers]", "item = [2, 4, 6, 8, 10]", "speed = [8, 6, 4, 3, 2]", "item_types = [1, 2, 3, 4, 7]")).config());
 
-        Upgrades full = Upgrades.EMPTY.with(UpgradeType.THROUGHPUT, 5).with(UpgradeType.SPEED, 5)
-                .with(UpgradeType.TYPES, 5);
+        Upgrades gold = Upgrades.EMPTY.with(UpgradeType.TIER, 2);
+        Upgrades netherite = Upgrades.EMPTY.with(UpgradeType.TIER, 4);
 
-        assertEquals(1, UpgradeType.THROUGHPUT.maxCount());
-        assertEquals(1, full.count(UpgradeType.THROUGHPUT));
-        assertEquals(20, UpgradeEffects.throughput(VectrumConfig.get().baseAmount("vectrum:item"), full));
-        assertEquals(3, UpgradeEffects.interval(full));
-        assertEquals(7, UpgradeEffects.maxTypes(full));
+        assertEquals(2, UpgradeEffects.amount("vectrum:item", Upgrades.EMPTY));
+        assertEquals(6, UpgradeEffects.amount("vectrum:item", gold));
+        assertEquals(4, UpgradeEffects.interval(gold));
+        assertEquals(7, UpgradeEffects.maxTypes(netherite));
         assertEquals(8, UpgradeEffects.interval(Upgrades.EMPTY));
+        // Energy moves every tick whatever the tier
+        assertEquals(1, UpgradeEffects.interval(io.github.fishgames.vectrum.core.transport.TransportType.ENERGY, gold));
+    }
+
+    @Test
+    void oldFilesGetTheTierTablesOnce() {
+        List<String> lines = new ArrayList<>(List.of("[amount]", "item = 16", "[upgrades]", "speed = [10, 5]",
+                "[wireless]", "interval = 7"));
+
+        assertTrue(ConfigFile.migrateTiers(lines));
+        ConfigFile.Result result = ConfigFile.parse(lines);
+
+        assertEquals(List.of(), result.warnings());
+        assertEquals(8, result.config().amount("vectrum:item", 0));
+        assertEquals(7, result.config().wirelessInterval());
+        assertFalse(lines.contains("[amount]"));
+        assertFalse(lines.contains("[upgrades]"));
+
+        // A value set afterwards is kept: the marker line says the file is migrated
+        lines.set(lines.indexOf("item = [8, 16, 64, 256, 10000]"), "item = [9, 9, 9, 9, 9]");
+        assertFalse(ConfigFile.migrateTiers(lines));
+        assertEquals(9, ConfigFile.parse(lines).config().amount("vectrum:item", 1));
+    }
+
+    @Test
+    void theFormerTargetPauseIsHalvedOnceAndOtherValuesStay() {
+        List<String> former = new ArrayList<>(List.of("[performance]", "target_pause = [20, 40, 80, 100]"));
+
+        assertTrue(ConfigFile.migratePause(former));
+        assertEquals(10, ConfigFile.parse(former).config().targetPause(1));
+        assertFalse(ConfigFile.migratePause(former));
+
+        List<String> custom = new ArrayList<>(List.of("[performance]", "target_pause = [30, 60]"));
+        assertTrue(ConfigFile.migratePause(custom));
+        assertEquals(30, ConfigFile.parse(custom).config().targetPause(1));
+        assertEquals(60, ConfigFile.parse(custom).config().targetPause(2));
     }
 
     @Test
@@ -131,34 +150,21 @@ class ConfigFileTest {
 
         assertTrue(Files.exists(file));
         assertEquals(List.of(), first.warnings());
-
-        Files.writeString(file, "[amount]\nitem = 16\n");
-        ConfigFile.Result second = ConfigFile.load(dir);
-
-        assertEquals(16, second.config().baseAmount("vectrum:item"));
-        assertEquals(ConfigFile.AMOUNTS_MARKER + "\n[amount]\nitem = 16\n", Files.readString(file));
+        assertEquals(ConfigFile.render(VectrumConfig.DEFAULTS), Files.readString(file).replace("\r\n", "\n"));
     }
 
     @Test
-    void formerDefaultTablesAreReplacedByTheCurrentOnes(@TempDir Path dir) throws IOException {
+    void anOldFileIsMigratedOnLoad(@TempDir Path dir) throws IOException {
         Path file = dir.resolve(ConfigFile.FILE_NAME);
-        Files.writeString(file, "[upgrades]\nthroughput = [1, 4, 16, 64, 256, 1024, 4096]\nspeed = [10, 5, 2, 1]\n"
-                + "item_types = [1, 2, 3, 4, 5]\n");
+        Files.writeString(file, "[amount]\nitem = 16\n[performance]\ntarget_pause = [20, 40, 80, 100]\n");
 
         ConfigFile.Result result = ConfigFile.load(dir);
+        String text = Files.readString(file);
 
-        assertEquals(8, result.config().maxThroughputUpgrades());
-        assertEquals(8, result.config().maxSpeedUpgrades());
-        assertEquals(8, result.config().maxTypeUpgrades());
-        assertTrue(Files.readString(file).contains("speed = [40, 25, 16, 10, 6, 4, 3, 2, 1]"));
-    }
-
-    @Test
-    void tablesOfTheUserAreKept(@TempDir Path dir) throws IOException {
-        Path file = dir.resolve(ConfigFile.FILE_NAME);
-        Files.writeString(file, "[upgrades]\nspeed = [10, 5]\n");
-
-        assertEquals(1, ConfigFile.load(dir).config().maxSpeedUpgrades());
-        assertEquals(ConfigFile.AMOUNTS_MARKER + "\n[upgrades]\nspeed = [10, 5]\n", Files.readString(file));
+        assertEquals(8, result.config().amount("vectrum:item", 0));
+        assertEquals(10, result.config().targetPause(1));
+        assertTrue(text.contains(ConfigFile.TIERS_MARKER));
+        assertTrue(text.contains(ConfigFile.PAUSE_MARKER));
+        assertFalse(text.contains("[amount]"));
     }
 }

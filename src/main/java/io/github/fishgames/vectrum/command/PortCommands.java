@@ -69,10 +69,16 @@ final class PortCommands {
                                 .then(Commands.literal("filter")
                                         .then(Commands.literal("add")
                                                 .then(Commands.argument("id", ResourceLocationArgument.id())
-                                                        .executes(context -> editFilter(context, true))))
+                                                        .executes(context -> editFilter(context, true))
+                                                        .then(Commands.argument("variant",
+                                                                        StringArgumentType.greedyString())
+                                                                .executes(context -> editFilter(context, true)))))
                                         .then(Commands.literal("remove")
                                                 .then(Commands.argument("id", ResourceLocationArgument.id())
-                                                        .executes(context -> editFilter(context, false))))
+                                                        .executes(context -> editFilter(context, false))
+                                                        .then(Commands.argument("variant",
+                                                                        StringArgumentType.greedyString())
+                                                                .executes(context -> editFilter(context, false)))))
                                         .then(Commands.literal("clear")
                                                 .executes(PortCommands::clearFilter))
                                         .then(Commands.literal("type")
@@ -192,9 +198,30 @@ final class PortCommands {
             return 0;
         }
         String key = id.toString();
+        // Optional variant: /vectrum port ... filter add minecraft:potion minecraft:healing (potion type or enchantments)
+        String variant = variantArgument(context);
+        if (variant != null) {
+            if (!BuiltInRegistries.ITEM.containsKey(id) || variant.isBlank() || variant.length() > 200
+                    || variant.indexOf(ResourceIds.VARIANT) >= 0) {
+                context.getSource().sendFailure(Component.translatable("command.vectrum.port.unknown_resource",
+                        key + ResourceIds.VARIANT + variant));
+                return 0;
+            }
+            key = key + ResourceIds.VARIANT + variant.trim();
+        }
+        String entry = key;
         return update(context,
-                settings -> settings.withFilter(add ? settings.filter().with(key) : settings.filter().without(key)),
+                settings -> settings.withFilter(add ? settings.filter().with(entry) : settings.filter().without(entry)),
                 "command.vectrum.port.filter", settings -> describeFilter(settings.filter()), true);
+    }
+
+    /** The optional variant argument of the filter commands, or {@code null}. */
+    private static String variantArgument(CommandContext<CommandSourceStack> context) {
+        try {
+            return StringArgumentType.getString(context, "variant");
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
     }
 
     private static int clearFilter(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

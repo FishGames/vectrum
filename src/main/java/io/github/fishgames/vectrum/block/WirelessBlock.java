@@ -224,7 +224,7 @@ public class WirelessBlock extends Block implements NetworkBlock, ChannelBlock {
             int[] installed = networks.takeUpgrades(pos);
             for (UpgradeType upgrade : UpgradeType.VALUES) {
                 if (installed[upgrade.ordinal()] > 0) {
-                    Block.popResource(level, pos, new ItemStack(ModItems.upgrade(upgrade), installed[upgrade.ordinal()]));
+                    Block.popResource(level, pos, ModItems.stack(upgrade, installed[upgrade.ordinal()]));
                 }
             }
         }
@@ -315,7 +315,7 @@ public class WirelessBlock extends Block implements NetworkBlock, ChannelBlock {
         return interval + WorkBudget.phase(pos, interval);
     }
 
-    /** Empty-hand click on the main hand: opens the screen of the clicked face. */
+    /** Click on the main hand (not with a Vectrum item): opens the screen of the clicked face. */
     //? if >=1.21 {
     /*@Override
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
@@ -327,7 +327,7 @@ public class WirelessBlock extends Block implements NetworkBlock, ChannelBlock {
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
                                  BlockHitResult hit) {
     //?}
-        if (hand != InteractionHand.MAIN_HAND || !player.getItemInHand(hand).isEmpty()) {
+        if (hand != InteractionHand.MAIN_HAND || !ConduitBlock.opensScreenWith(player.getItemInHand(hand))) {
             return InteractionResult.PASS;
         }
         if (level instanceof ServerLevel server && player instanceof ServerPlayer serverPlayer) {

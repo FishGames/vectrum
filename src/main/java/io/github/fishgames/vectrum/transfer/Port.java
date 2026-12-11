@@ -30,6 +30,14 @@ public interface Port {
         return moveTo(target, max, filter);
     }
 
+    /**
+     * Like {@link #moveTo(Port, long, Predicate, int)}; does not take the types held in {@code log} (may be null) and
+     * adds the types it was held back from by the type limit although the target would have taken them.
+     */
+    default long moveTo(Port target, long max, Predicate<String> filter, int maxTypes, TypeLog log) {
+        return moveTo(target, max, filter, maxTypes);
+    }
+
     /** Move without a filter. */
     default long moveTo(Port target, long max) {
         return moveTo(target, max, ALL);
@@ -46,6 +54,24 @@ public interface Port {
     /** Units held in the storage, or {@link Long#MAX_VALUE} when not determinable. */
     default long storedUnits() {
         return Long.MAX_VALUE;
+    }
+
+    /**
+     * Energy only: the amount of up to {@code max} the storage takes at the moment (a probe, nothing is moved); the
+     * other types return {@code max}.
+     */
+    default long acceptable(long max) {
+        return max;
+    }
+
+    /** Energy only: puts up to {@code amount} into the storage; returns what it took. The other types take nothing. */
+    default long insert(long amount) {
+        return 0;
+    }
+
+    /** Energy only: what the storage reports about itself on this face; {@code null} for the other types. */
+    default io.github.fishgames.vectrum.core.routing.EnergyTraits energyTraits() {
+        return null;
     }
 
     /** Fill level from 0 (empty) to 1 (full); 0 when not determinable. */

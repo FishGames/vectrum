@@ -5,6 +5,33 @@ All notable changes to Vectrum. Newest first.
 ## Unreleased
 
 ### Added
+- One tiered **performance upgrade** (iron, gold, diamond, netherite) replaces the throughput, speed and types
+  upgrades; a side takes one. It sets the amount per transfer, the time between transfers and the item types per
+  transfer (see the README for the table and recipes). Saved worlds: the old upgrades of a side become a stack of
+  upgrade bases in the performance slot (they can be taken out); old throughput, speed and types items can be turned
+  into an upgrade base in the crafting table. `/vectrum upgrade` takes `iron`, `gold`, `diamond` and `netherite`.
+- Energy: push and pull are told apart again (no "push and pull" any more), with a start role from what the
+  neighbour reports (gives only: pull; takes or both: push; reports nothing: pull). A block that pushes energy by
+  itself and reports neither flag (for example a Flux Networks point) gets a small energy storage from the cable on
+  that side; it passes on what it receives at once, split evenly, up to the side's amount per tick.
+- Energy moves every tick on every cable and the tier sets an amount per tick; targets share it evenly and a target
+  that takes less leaves the rest to the others. The energy cable takes no smart upgrade (smart upgrades of older
+  worlds drop as items); energy has no priorities and no redstone control.
+- Filters tell potions, tipped arrows and enchanted books apart. A filter entry can name the item with its variant
+  (`minecraft:potion@minecraft:healing`, `minecraft:enchanted_book@minecraft:sharpness=5`). Dropping a stack on a
+  filter slot, a stack from JEI or EMI, or a stack carried with the mouse now stores the variant, and the slot shows
+  that potion or book and not the plain item. An entry without a variant still covers every variant, so existing
+  filters work as before. `/vectrum port <pos> <side> filter add|remove <id> [variant]` takes the variant as an
+  optional last argument. Other components (name, durability, mod data) are still not compared.
+- The diagnosis (`/vectrum diagnose`, diagnostic tool, WTHIT) tells when a source holds goods but gives none on that
+  side ("Source holds goods but gives none on this side (check the side configuration of the block)"). Before it said
+  "Ready (nothing to move)", which looked like an empty source.
+- Sneak + right click with the wrench dismantles a cable, endpoint or coder at once (drops, protected areas and break
+  events as when mining it). The cable and its installed upgrades go straight into your inventory as far as there is
+  room; the rest drops. Before, it took the upgrades of the clicked side out; they can still be taken out in the port
+  screen.
+- The wrench is in the item tag `c:tools/wrench` (NeoForge 1.21.1) and in `forge:tools/wrench`, `c:tools/wrench` and
+  `c:wrenches` (1.20.1), so other mods recognise it as a wrench.
 - NeoForge 1.21.1 version (`1.21.1-neoforge`) next to Fabric and Forge 1.20.1: all blocks, networks, the coder, the
   network page, upgrades and the Mekanism (gas, heat), Ars Nouveau (source), JEI, EMI, Jade, WTHIT and The One Probe
   integrations. The hand-written recipes of the gas, heat and source pipe have their own 1.21 files. Existing 1.20.1
@@ -13,6 +40,46 @@ All notable changes to Vectrum. Newest first.
 <!-- TODO(docs): Before the first release, rewrite this section as release notes for 0.1.0 in a few sentences of prose (what the mod does, what is new, known problems) and add the release date. The bullet list below can stay as the detailed part. -->
 
 ### Changed
+- The pause of a refusing target is halved (10, 20, 40, then 50 ticks). A `config/vectrum.toml` that still holds
+  exactly the former default is moved once; other values stay.
+- `config/vectrum.toml` has a `[tiers]` section (five values per list) in place of `[amount]` and `[upgrades]`; an old
+  file is rewritten once with the defaults.
+- The idle wait of an energy-only cable is at most half of `idle_interval_max`.
+- The base amount per transfer without upgrades is 2000 mB for fluids (was 1000) and for gas (was 500). A
+  `config/vectrum.toml` that still holds the former defaults (`fluid = 1000`, `gas = 500`) is moved to 2000 once;
+  other values stay, and a marker line keeps the file from being changed again.
+
+### Fixed
+- Severing and reconnecting cables with the wrench did not work when you clicked the side of an arm: the wrench took
+  the nearest port or the clicked face of the box instead of the arm, and answered "no inventory attached". The wrench
+  now acts on the arm you click, wherever on the arm; a severed side is reconnected by clicking the face of the core
+  that points at the neighbour.
+- Priority with several item types in the source: a target with a higher priority takes only as many types per
+  transfer as the pull side allows (one without the types upgrade). The rest of the amount went on to the target with
+  the lower priority, which then received a type the higher one would have taken in the next transfer. Such a type now
+  waits for the higher target; types it does not take (filter, full) still go on as before.
+- Wrenches of other mods did not work on Vectrum blocks in NeoForge 1.21.1: they were only recognised by the old
+  `wrench` item ability, which NeoForge 1.21 no longer uses. They are now recognised by the tag `c:tools/wrench` as
+  well (on 1.20.1 also by `forge:tools/wrench`, `c:tools/wrench` and `c:wrenches`).
+- Energy between two Mekanism energy cubes stopped when both had the same fill level, although one only gave and the
+  other only took: Mekanism reports "can give" and "can take" for every face, so the pair was balanced like two
+  batteries. A pair is now only balanced when both faces really give and take (checked by offering energy).
+- Energy storages of Mekanism (energy cubes and others) were never used as a source: the check whether a storage can
+  give energy asked for 1 FE, which Mekanism rounds to nothing. A full cube next to an empty one now moves energy.
+
+### Changed
+- Copy and paste in the cable screen no longer need the smart upgrade; the buttons are always there. What the smart
+  upgrade unlocks (filter, redstone, access side, distribution mode) is still only taken over by a paste where the
+  upgrade is installed.
+- The screen of a cable, endpoint or wireless transporter opens with any item in the hand except Vectrum's own items
+  (cables, wrench, upgrades, diagnostic tool), which act on the block themselves. Before, the hand had to be empty. To
+  place a block against a cable, sneak.
+- The wrench cycles the role of a side as Push, Pull, Off, then Push again (it was Pull, Push, Off on every cable but
+  the energy cable).
+- Gas and source move 500 per transfer by default (were 1000). An existing `vectrum.toml` that still says 1000 for
+  them is changed once to 500; after that your own values are kept.
+- With every throughput upgrade installed, fluid and energy ports are unlimited (the amount per transfer is no longer
+  capped by the table).
 - The universal pipe moves half of the amount of a single-type cable (items 2 instead of 4 without upgrades, with
   upgrades half of the table value, at least 1). Speed, types per transfer and channels are unchanged.
 - The universal pipe works with channels like the single-type cables: nine channels per side, the same upgrades (smart,

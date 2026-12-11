@@ -49,6 +49,8 @@ public final class VectrumNet {
 
     /** Longest accepted filter id. */
     private static final int MAX_ID_LENGTH = 256;
+    /** Longest variant of a filter id (an enchanted book with many enchantments). */
+    private static final int MAX_VARIANT_LENGTH = 200;
     /** Maximum distance in blocks of a probe. */
     private static final double PROBE_RANGE = 12;
     /** Minimum milliseconds between two probes of one player. */
@@ -110,7 +112,10 @@ public final class VectrumNet {
 
     /** Sends a filter entry for the open endpoint screen. */
     public static void sendFilterId(String id) {
-        sendToServer(FILTER_ID, payload -> payload.writeUtf(id, MAX_ID_LENGTH));
+        // A variant that does not fit (enchanted book with many enchantments) falls back to the plain item id
+        String sent = id.length() > MAX_ID_LENGTH || ResourceIds.variantOf(id) != null
+                && ResourceIds.variantOf(id).length() > MAX_VARIANT_LENGTH ? ResourceIds.baseOf(id) : id;
+        sendToServer(FILTER_ID, payload -> payload.writeUtf(sent, MAX_ID_LENGTH));
     }
 
     /** Sends the name typed into the open endpoint screen. */
@@ -209,7 +214,12 @@ public final class VectrumNet {
     }
 
     private static boolean isFilterId(String id) {
-        return ResourceLocation.tryParse(id) != null && (ResourceIds.belongsTo(TransportType.ITEM, id)
+        String variant = ResourceIds.variantOf(id);
+        if (variant != null && (variant.isEmpty() || variant.length() > MAX_VARIANT_LENGTH
+                || !ResourceIds.belongsTo(TransportType.ITEM, id))) {
+            return false;
+        }
+        return ResourceLocation.tryParse(ResourceIds.baseOf(id)) != null && (ResourceIds.belongsTo(TransportType.ITEM, id)
                 || ResourceIds.belongsTo(TransportType.FLUID, id) || ResourceIds.belongsTo(TransportType.GAS, id));
     }
 

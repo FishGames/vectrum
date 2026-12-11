@@ -41,6 +41,13 @@ class DiagnosisTest {
     }
 
     @Test
+    void aSourceThatHoldsGoodsButGivesNoneIsReported() {
+        SourceFacts facts = new SourceFacts(true, false, 2, 0, 0, 0, 0, 0, false, 0, 4, true, true);
+        assertEquals(List.of(FlowReason.SOURCE_REFUSES), Diagnosis.forSource(facts));
+        assertTrue(FlowReason.SOURCE_REFUSES.isProblem());
+    }
+
+    @Test
     void openTargetsWithMovedGoodsFlow() {
         assertEquals(List.of(FlowReason.FLOWING), Diagnosis.forSource(facts(1, 0, 0, 0, 0, 2, 4)));
     }
@@ -91,6 +98,21 @@ class DiagnosisTest {
         assertFalse(Diagnosis.passNothing(notDirt, notStone));
         assertFalse(Diagnosis.passNothing(ResourceFilter.NONE, dirt));
         assertFalse(Diagnosis.passNothing(dirt, ResourceFilter.NONE));
+    }
+
+    @Test
+    void filtersWithVariantsOverlapOnTheSameItem() {
+        ResourceFilter potion = new ResourceFilter(false, Set.of("minecraft:potion"));
+        ResourceFilter healing = new ResourceFilter(false, Set.of("minecraft:potion@minecraft:healing"));
+        ResourceFilter swiftness = new ResourceFilter(false, Set.of("minecraft:potion@minecraft:swiftness"));
+        ResourceFilter notPotion = new ResourceFilter(true, Set.of("minecraft:potion"));
+        ResourceFilter notHealing = new ResourceFilter(true, Set.of("minecraft:potion@minecraft:healing"));
+
+        assertFalse(Diagnosis.passNothing(potion, healing));
+        assertTrue(Diagnosis.passNothing(healing, swiftness));
+        assertTrue(Diagnosis.passNothing(healing, notPotion));
+        assertTrue(Diagnosis.passNothing(healing, notHealing));
+        assertFalse(Diagnosis.passNothing(swiftness, notHealing));
     }
 
     @Test

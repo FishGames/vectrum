@@ -63,8 +63,4 @@ public class CoderBlock extends ConduitBlock {
     @Override
     public void onWrench(Level level, BlockPos pos, Player player, Direction side) {
     }
-
-    @Override
-    public void onWrenchSneak(Level level, BlockPos pos, Player player) {
-    }
 }
